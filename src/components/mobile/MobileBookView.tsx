@@ -1,43 +1,35 @@
 import { useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BOOK_DATA, type Lang } from '../../data/pages';
-import { getPropsForSpread } from '../../data/studioProps';
+import { BOOK_DATA } from '../../data/pages';
+import { useBookStore } from '../../store/useBookStore';
 import { SpreadContent } from '../spreads/SpreadContent';
 
 interface MobileBookViewProps {
-  spreadIndex: number;
-  flipDirection: 'next' | 'prev';
-  lang: Lang;
   tier: 'mobile' | 'tablet' | 'desktop';
   isWebGLFallback: boolean;
   reducedMotion: boolean;
-  onOpenBook: () => void;
-  onGoToSpread: (index: number) => void;
-  onNext: () => void;
-  onPrev: () => void;
 }
 
 export function MobileBookView({
-  spreadIndex,
-  flipDirection,
-  lang,
   tier,
   isWebGLFallback,
   reducedMotion,
-  onOpenBook,
-  onGoToSpread,
-  onNext,
-  onPrev,
 }: MobileBookViewProps) {
+  const spreadIndex = useBookStore((s) => s.currentPage);
+  const flipDirection = useBookStore((s) => s.flipDirection);
+  const lang = useBookStore((s) => s.lang);
+  const openBook = useBookStore((s) => s.openBook);
+  const goToPage = useBookStore((s) => s.goToPage);
+  const nextPage = useBookStore((s) => s.nextPage);
+  const prevPage = useBookStore((s) => s.prevPage);
+
   const copy = BOOK_DATA[lang];
   const touchStartX = useRef<number | null>(null);
-  const spreadProps = getPropsForSpread(spreadIndex);
-
   const isTabletOrWide = tier !== 'mobile';
 
   return (
     <main
-      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-4 pb-24 pt-20 sm:px-6"
+      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-20 sm:px-6"
       onTouchStart={(e) => {
         touchStartX.current = e.touches[0]?.clientX ?? null;
       }}
@@ -47,8 +39,8 @@ export function MobileBookView({
         const dx = endX - touchStartX.current;
         touchStartX.current = null;
         if (Math.abs(dx) > 54) {
-          if (dx < 0) onNext();
-          else onPrev();
+          if (dx < 0) nextPage();
+          else prevPage();
         }
       }}
     >
@@ -63,8 +55,8 @@ export function MobileBookView({
           spreadIndex === 0
             ? 'max-w-[380px] sm:max-w-[420px]'
             : isTabletOrWide
-              ? 'max-w-[760px]'
-              : 'max-w-[440px]'
+              ? 'max-w-[780px]'
+              : 'max-w-[460px]'
         }`}
       >
         <AnimatePresence mode="wait" initial={false}>
@@ -83,7 +75,7 @@ export function MobileBookView({
                   : { opacity: 0, rotateY: -22, scale: 0.97 }
               }
               transition={{ duration: reducedMotion ? 0 : 0.34, ease: [0.22, 1, 0.36, 1] }}
-              className="hardcover-cloth relative mx-auto flex aspect-[3/4] w-full flex-col justify-between overflow-hidden rounded-r-xl rounded-l-[4px] border-l-[10px] border-[#111726] p-7 text-center shadow-2xl sm:p-9"
+              className="hardcover-cloth relative mx-auto flex aspect-[5/7] w-full flex-col justify-between overflow-hidden rounded-r-xl rounded-l-[4px] border-l-[10px] border-[#111726] p-7 text-center shadow-2xl sm:p-9"
             >
               {/* Gold foil inner frame */}
               <div
@@ -105,8 +97,20 @@ export function MobileBookView({
                   fill="none"
                   aria-hidden="true"
                 >
-                  <circle cx="36" cy="36" r="28" stroke="#F2D29B" strokeOpacity="0.65" strokeWidth="1.5" />
-                  <path d="M23 45L36 20L49 45H23Z" stroke="#F2D29B" strokeOpacity="0.85" strokeWidth="1.5" />
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r="28"
+                    stroke="#F2D29B"
+                    strokeOpacity="0.65"
+                    strokeWidth="1.5"
+                  />
+                  <path
+                    d="M23 45L36 20L49 45H23Z"
+                    stroke="#F2D29B"
+                    strokeOpacity="0.85"
+                    strokeWidth="1.5"
+                  />
                   <circle cx="36" cy="34" r="3" fill="#E05A47" />
                 </svg>
                 <h1 className="font-serif text-4xl font-bold tracking-tight text-book-paper sm:text-5xl">
@@ -125,7 +129,7 @@ export function MobileBookView({
                 <p className="text-xs text-book-gold/90">{copy.cover.footerLine}</p>
                 <button
                   type="button"
-                  onClick={onOpenBook}
+                  onClick={openBook}
                   className="inline-flex min-h-[46px] w-full max-w-[220px] items-center justify-center rounded bg-book-accent-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-book-accent-hover active:translate-y-px"
                 >
                   {copy.cover.cta}
@@ -144,23 +148,31 @@ export function MobileBookView({
               initial={
                 reducedMotion
                   ? { opacity: 1 }
-                  : { opacity: 0, rotateY: flipDirection === 'next' ? 14 : -14, x: flipDirection === 'next' ? 18 : -18 }
+                  : {
+                      opacity: 0,
+                      rotateY: flipDirection === 'next' ? 14 : -14,
+                      x: flipDirection === 'next' ? 18 : -18,
+                    }
               }
               animate={{ opacity: 1, rotateY: 0, x: 0 }}
               exit={
                 reducedMotion
                   ? { opacity: 0 }
-                  : { opacity: 0, rotateY: flipDirection === 'next' ? -14 : 14, x: flipDirection === 'next' ? -18 : 18 }
+                  : {
+                      opacity: 0,
+                      rotateY: flipDirection === 'next' ? -14 : 14,
+                      x: flipDirection === 'next' ? -18 : 18,
+                    }
               }
               transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
-              className="overflow-hidden rounded-lg border-2 border-book-navy/85 bg-book-navy p-1.5 shadow-xl"
+              className="rounded-lg border-2 border-book-navy/85 bg-book-navy p-1.5 shadow-xl"
             >
               {isTabletOrWide ? (
-                <div className="h-[580px] w-full">
+                <div className="min-h-[540px] w-full">
                   <SpreadContent
                     spreadIndex={spreadIndex}
                     lang={lang}
-                    onGoToSpread={onGoToSpread}
+                    onGoToSpread={goToPage}
                   />
                 </div>
               ) : (
@@ -169,7 +181,7 @@ export function MobileBookView({
                     <SpreadContent
                       spreadIndex={spreadIndex}
                       lang={lang}
-                      onGoToSpread={onGoToSpread}
+                      onGoToSpread={goToPage}
                       singleSide="left"
                     />
                   </div>
@@ -177,7 +189,7 @@ export function MobileBookView({
                     <SpreadContent
                       spreadIndex={spreadIndex}
                       lang={lang}
-                      onGoToSpread={onGoToSpread}
+                      onGoToSpread={goToPage}
                       singleSide="right"
                     />
                   </div>
@@ -187,23 +199,7 @@ export function MobileBookView({
           )}
         </AnimatePresence>
 
-        {/* Compact studio object colophon note for mobile/tablet without loading heavy 3D .glb */}
-        {spreadProps.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-center text-[11px] text-book-muted">
-            {spreadProps.map((prop) => (
-              <span
-                key={prop.id}
-                className="rounded border border-book-rule bg-book-paper/80 px-2.5 py-1"
-              >
-                <strong className="font-semibold text-book-ink">{prop.label[lang]}</strong>
-                {' · '}
-                {prop.note[lang]}
-              </span>
-            ))}
-          </div>
-        )}
-
-        <p className="mt-2.5 text-center text-[11px] text-book-muted">
+        <p className="mt-3 text-center text-[11px] text-book-muted">
           {copy.hud.mobileSwipeHint}
         </p>
       </div>

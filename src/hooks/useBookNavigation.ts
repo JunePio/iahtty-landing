@@ -1,69 +1,84 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { TOTAL_SPREADS } from '../data/pages';
+import { useEffect, useRef } from 'react';
+import { useBookStore } from '../store/useBookStore';
+import type { SoundKind } from './usePageSound';
 
 interface UseBookNavigationOptions {
   prefersReducedMotion: boolean;
-  onSound?: (kind: 'flip' | 'cover') => void;
-  disabled?: boolean;
+  isDesktop3D: boolean;
+  onSound?: (kind: SoundKind, rapid?: boolean) => void;
 }
 
+/**
+ * Synchronizes cascading 3D page stepping (delayedPage -> currentPage),
+ * flip settle detection (isFlipping === false), and keyboard/wheel navigation.
+ */
 export function useBookNavigation({
   prefersReducedMotion,
+  isDesktop3D,
   onSound,
-  disabled = false,
 }: UseBookNavigationOptions) {
-  const [spreadIndex, setSpreadIndex] = useState(0);
-  const [isFlipping, setIsFlipping] = useState(false);
-  const [flipDirection, setFlipDirection] = useState<'next' | 'prev'>('next');
+  const currentPage = useBookStore((s) => s.currentPage);
+  const delayedPage = useBookStore((s) => s.delayedPage);
+  const isFlipping = useBookStore((s) => s.isFlipping);
+  const activeDrawer = useBookStore((s) => s.activeDrawer);
+  const setDelayedPage = useBookStore((s) => s.setDelayedPage);
+  const setIsFlipping = useBookStore((s) => s.setIsFlipping);
+  const nextPage = useBookStore((s) => s.nextPage);
+  const prevPage = useBookStore((s) => s.prevPage);
 
-  const timerRef = useRef<number | null>(null);
-  const wheelLockRef = useRef<number>(0);
+  const wheelLockRef = useRef(0);
+  const prevMobilePageRef = useRef(currentPage);
 
-  const goToSpread = useCallback(
-    (target: number) => {
-      const clamped = Math.max(0, Math.min(TOTAL_SPREADS, target));
-      setSpreadIndex((current) => {
-        if (clamped === current) return current;
-
-        const dir = clamped > current ? 'next' : 'prev';
-        setFlipDirection(dir);
-
-        const isCoverTransition = current === 0 || clamped === 0;
-        onSound?.(isCoverTransition ? 'cover' : 'flip');
-
-        if (!prefersReducedMotion) {
-          setIsFlipping(true);
-          if (timerRef.current) window.clearTimeout(timerRef.current);
-          const steps = Math.abs(clamped - current);
-          const settleMs = Math.min(920, 560 + (steps - 1) * 95);
-          timerRef.current = window.setTimeout(() => {
-            setIsFlipping(false);
-          }, settleMs);
+  // Step delayedPage sequentially toward currentPage for organic multi-page riffle
+  useEffect(() => {
+    if (prefersReducedMotion || !isDesktop3D) {
+      if (delayedPage !== currentPage) {
+        const crossingCover = delayedPage === 0 || currentPage === 0;
+        if (prevMobilePageRef.current !== currentPage) {
+          onSound?.(crossingCover ? 'cover' : 'flip', false);
+          prevMobilePageRef.current = currentPage;
         }
+        setDelayedPage(currentPage);
+      }
+      if (isFlipping) {
+        setIsFlipping(false);
+      }
+      return;
+    }
 
-        return clamped;
-      });
-    },
-    [onSound, prefersReducedMotion]
-  );
+    if (currentPage === delayedPage) {
+      if (!isFlipping) return;
+      const settleTimer = window.setTimeout(() => {
+        setIsFlipping(false);
+      }, 640);
+      return () => window.clearTimeout(settleTimer);
+    }
 
-  const nextSpread = useCallback(() => {
-    goToSpread(spreadIndex + 1);
-  }, [goToSpread, spreadIndex]);
+    const distance = Math.abs(currentPage - delayedPage);
+    const stepDelay = distance > 2 ? 78 : 135;
+    const stepTimer = window.setTimeout(() => {
+      const next = currentPage > delayedPage ? delayedPage + 1 : delayedPage - 1;
+      const crossingCover = delayedPage === 0 || next === 0;
+      onSound?.(crossingCover ? 'cover' : 'flip', distance > 1);
+      setDelayedPage(next);
+    }, stepDelay);
 
-  const prevSpread = useCallback(() => {
-    goToSpread(spreadIndex - 1);
-  }, [goToSpread, spreadIndex]);
+    return () => window.clearTimeout(stepTimer);
+  }, [
+    currentPage,
+    delayedPage,
+    isFlipping,
+    isDesktop3D,
+    prefersReducedMotion,
+    onSound,
+    setDelayedPage,
+    setIsFlipping,
+  ]);
 
+  // Keyboard left/right arrow navigation (paused when a drawer is open or typing in form inputs)
   useEffect(() => {
-    return () => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-    };
-  }, []);
+    if (activeDrawer !== 'none') return;
 
-  // Keyboard arrow navigation (automatically paused while editing form inputs)
-  useEffect(() => {
-    if (disabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -78,20 +93,21 @@ export function useBookNavigation({
 
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        nextSpread();
+        nextPage();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        prevSpread();
+        prevPage();
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [disabled, nextSpread, prevSpread]);
+  }, [activeDrawer, nextPage, prevPage]);
 
   // Throttled wheel navigation with inner-scroll guard
   useEffect(() => {
-    if (disabled) return;
+    if (activeDrawer !== 'none') return;
+
     const onWheel = (e: WheelEvent) => {
       const target = e.target as HTMLElement | null;
       if (target) {
@@ -107,31 +123,20 @@ export function useBookNavigation({
       }
 
       const now = Date.now();
-      if (now - wheelLockRef.current < 720) return;
+      if (now - wheelLockRef.current < 700) return;
 
       const dominant = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       if (Math.abs(dominant) < 36) return;
 
       wheelLockRef.current = now;
       if (dominant > 0) {
-        nextSpread();
+        nextPage();
       } else {
-        prevSpread();
+        prevPage();
       }
     };
 
     window.addEventListener('wheel', onWheel, { passive: true });
     return () => window.removeEventListener('wheel', onWheel);
-  }, [disabled, nextSpread, prevSpread]);
-
-  return {
-    spreadIndex,
-    isFlipping,
-    flipDirection,
-    goToSpread,
-    nextSpread,
-    prevSpread,
-    canPrev: spreadIndex > 0,
-    canNext: spreadIndex < TOTAL_SPREADS,
-  };
+  }, [activeDrawer, nextPage, prevPage]);
 }

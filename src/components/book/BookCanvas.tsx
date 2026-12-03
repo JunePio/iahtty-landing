@@ -1,9 +1,7 @@
 import { Component, type ReactNode, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { Lang } from '../../data/pages';
-import type { StudioPropSpec } from '../../data/studioProps';
-import type { SpreadScreenBounds } from './bookConstants';
+import { useBookStore } from '../../store/useBookStore';
 import { BookScene } from './BookScene';
 
 interface WebGLErrorBoundaryProps {
@@ -35,32 +33,23 @@ class WebGLErrorBoundary extends Component<WebGLErrorBoundaryProps, WebGLErrorBo
   }
 }
 
-interface BookCanvasProps {
-  spreadIndex: number;
-  lang: Lang;
+export interface BookCanvasProps {
   reducedMotion: boolean;
-  onOpenBook: () => void;
-  onNextSpread: () => void;
-  onPrevSpread: () => void;
-  onSelectProp: (spec: StudioPropSpec) => void;
-  onSpreadBoundsChange: (bounds: SpreadScreenBounds) => void;
-  onSceneReady: () => void;
   onWebGLFailure: () => void;
 }
 
-export function BookCanvas({
-  spreadIndex,
-  lang,
-  reducedMotion,
-  onOpenBook,
-  onNextSpread,
-  onPrevSpread,
-  onSelectProp,
-  onSpreadBoundsChange,
-  onSceneReady,
-  onWebGLFailure,
-}: BookCanvasProps) {
+export default function BookCanvas({ reducedMotion, onWebGLFailure }: BookCanvasProps) {
   const dragStartXRef = useRef<number | null>(null);
+
+  const currentPage = useBookStore((s) => s.currentPage);
+  const delayedPage = useBookStore((s) => s.delayedPage);
+  const lang = useBookStore((s) => s.lang);
+  const fontsReady = useBookStore((s) => s.fontsReady);
+  const zoomed = useBookStore((s) => s.zoomed);
+  const openBook = useBookStore((s) => s.openBook);
+  const nextPage = useBookStore((s) => s.nextPage);
+  const prevPage = useBookStore((s) => s.prevPage);
+  const setSceneReady = useBookStore((s) => s.setSceneReady);
 
   return (
     <WebGLErrorBoundary onFallback={onWebGLFailure}>
@@ -74,8 +63,8 @@ export function BookCanvas({
           const dx = e.clientX - dragStartXRef.current;
           dragStartXRef.current = null;
           if (Math.abs(dx) > 64) {
-            if (dx < 0) onNextSpread();
-            else onPrevSpread();
+            if (dx < 0) nextPage();
+            else prevPage();
           }
         }}
         onPointerCancel={() => {
@@ -84,23 +73,25 @@ export function BookCanvas({
       >
         <Canvas
           shadows
-          dpr={[1, 2]}
-          camera={{ position: [0, 0.05, 4.25], fov: 38, near: 0.1, far: 40 }}
+          dpr={[1.5, 2]}
+          camera={{ position: [0, 0.03, 3.8], fov: 36, near: 0.1, far: 30 }}
           gl={{
             antialias: true,
-            alpha: true,
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.04,
+            toneMappingExposure: 1.0,
           }}
         >
           <BookScene
-            spreadIndex={spreadIndex}
+            currentPage={currentPage}
+            delayedPage={delayedPage}
             lang={lang}
+            fontsReady={fontsReady}
+            zoomed={zoomed}
             reducedMotion={reducedMotion}
-            onOpenBook={onOpenBook}
-            onSelectProp={onSelectProp}
-            onSpreadBoundsChange={onSpreadBoundsChange}
-            onSceneReady={onSceneReady}
+            onOpenBook={openBook}
+            onNextPage={nextPage}
+            onPrevPage={prevPage}
+            onSceneReady={() => setSceneReady(true)}
           />
         </Canvas>
       </div>

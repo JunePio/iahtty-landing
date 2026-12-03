@@ -1,108 +1,122 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { easing } from 'maath';
 import * as THREE from 'three';
-import type { Lang } from '../../data/pages';
+import { TOTAL_SPREADS, type Lang } from '../../data/pages';
+import {
+  renderCoverTexture,
+  renderEndpaperTexture,
+  renderPageTexture,
+} from '../../utils/renderPageTexture';
 import {
   COVER_HEIGHT,
-  COVER_OVERHANG,
   COVER_THICKNESS,
   COVER_WIDTH,
-  INNER_LEAVES_COUNT,
+  EASING_FACTOR,
   PAGE_DEPTH,
   PAGE_HEIGHT,
   PAGE_WIDTH,
+  SHEET_Z_GAP,
+  TOTAL_SHEETS,
 } from './bookConstants';
 import { BookSheet } from './BookSheet';
-import {
-  getBackCoverTexture,
-  getFrontCoverTexture,
-  getPageFaceTexture,
-  getSpineTexture,
-} from './pageTextureGenerator';
 
 interface HardcoverBookProps {
-  spreadIndex: number;
+  delayedPage: number;
   lang: Lang;
+  fontsReady: boolean;
+  zoomed: boolean;
   reducedMotion: boolean;
   onOpenBook: () => void;
+  onNextPage: () => void;
+  onPrevPage: () => void;
 }
 
 export function HardcoverBook({
-  spreadIndex,
+  delayedPage,
   lang,
+  fontsReady,
+  zoomed,
   reducedMotion,
   onOpenBook,
+  onNextPage,
+  onPrevPage,
 }: HardcoverBookProps) {
-  const rootRef = useRef<THREE.Group>(null);
+  const rigRef = useRef<THREE.Group>(null);
+  const centerGroupRef = useRef<THREE.Group>(null);
   const frontCoverPivotRef = useRef<THREE.Group>(null);
-  const ribbonRef = useRef<THREE.Mesh>(null);
+  const spineMeshRef = useRef<THREE.Mesh>(null);
   const [coverHovered, setCoverHovered] = useState(false);
-  const coverProgressRef = useRef(spreadIndex > 0 ? 1 : 0);
-  const coverAnimRef = useRef({
-    from: spreadIndex > 0 ? 1 : 0,
-    to: spreadIndex > 0 ? 1 : 0,
-    startMs: 0,
-  });
 
-  const isOpen = spreadIndex > 0;
+  const bookOpened = delayedPage > 0;
 
   useEffect(() => {
-    const target = isOpen ? 1 : 0;
-    if (coverAnimRef.current.to !== target) {
-      coverAnimRef.current = {
-        from: coverProgressRef.current,
-        to: target,
-        startMs: performance.now(),
-      };
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen && coverHovered) {
+    if (!bookOpened && coverHovered) {
       document.body.style.cursor = 'pointer';
-    } else {
+    } else if (!coverHovered) {
       document.body.style.cursor = '';
     }
     return () => {
       document.body.style.cursor = '';
     };
-  }, [isOpen, coverHovered]);
+  }, [bookOpened, coverHovered]);
 
-  const frontCoverTex = useMemo(() => getFrontCoverTexture(lang), [lang]);
-  const backCoverTex = useMemo(() => getBackCoverTexture(), []);
-  const spineTex = useMemo(() => getSpineTexture(), []);
+  // Regenerate textures once fonts are confirmed ready or language switches
+  const frontCoverTex = useMemo(
+    () => renderCoverTexture('front', lang),
+    [lang, fontsReady]
+  );
+  const backCoverTex = useMemo(
+    () => renderCoverTexture('back', lang),
+    [lang, fontsReady]
+  );
+  const spineTex = useMemo(
+    () => renderCoverTexture('spine', lang),
+    [lang, fontsReady]
+  );
+  const endpaperTex = useMemo(() => renderEndpaperTexture(), [fontsReady]);
 
-  // Spread 1 Left sits on the inside of the Front Cover paste-down
-  const spread1LeftTex = useMemo(() => getPageFaceTexture(1, 'left', lang), [lang]);
-  // Spread 7 Right sits on the final fixed leaf above the Back Cover
-  const spread7RightTex = useMemo(() => getPageFaceTexture(7, 'right', lang), [lang]);
-
-  // Precompute textures for flexible leaves 1..6
-  const leafTextures = useMemo(() => {
-    return Array.from({ length: INNER_LEAVES_COUNT }, (_, idx) => {
-      const leafNum = idx + 1; // 1..6
+  // 8 SkinnedMesh sheets (0..7):
+  // Sheet 0: Front = Endpaper, Back = Spread 1 Left (p.01)
+  // Sheet k (1..6): Front = Spread k Right, Back = Spread k+1 Left
+  // Sheet 7: Front = Spread 7 Right (p.14), Back = Endpaper
+  const sheetTextures = useMemo(() => {
+    return Array.from({ length: TOTAL_SHEETS }, (_, idx) => {
+      if (idx === 0) {
+        return {
+          front: endpaperTex,
+          back: renderPageTexture(1, 'left', lang),
+        };
+      }
+      if (idx === TOTAL_SHEETS - 1) {
+        return {
+          front: renderPageTexture(TOTAL_SPREADS, 'right', lang),
+          back: endpaperTex,
+        };
+      }
       return {
-        front: getPageFaceTexture(leafNum, 'right', lang),
-        back: getPageFaceTexture(leafNum + 1, 'left', lang),
+        front: renderPageTexture(idx, 'right', lang),
+        back: renderPageTexture(idx + 1, 'left', lang),
       };
     });
-  }, [lang]);
+  }, [lang, fontsReady, endpaperTex]);
 
+  // Hardcover uses visibly higher roughness/matte bookcloth material than inner pages
   const frontCoverMaterials = useMemo(() => {
     const edge = new THREE.MeshStandardMaterial({
       color: '#171E2E',
-      roughness: 0.78,
-      metalness: 0.08,
+      roughness: 0.9,
+      metalness: 0.05,
     });
     const front = new THREE.MeshStandardMaterial({
       map: frontCoverTex,
-      roughness: 0.72,
-      metalness: 0.14,
+      roughness: 0.88,
+      metalness: 0.08,
     });
     const inside = new THREE.MeshStandardMaterial({
       color: '#222C42',
-      roughness: 0.85,
-      metalness: 0.04,
+      roughness: 0.92,
+      metalness: 0.03,
     });
     return [edge, edge, edge, edge, front, inside];
   }, [frontCoverTex]);
@@ -110,18 +124,18 @@ export function HardcoverBook({
   const backCoverMaterials = useMemo(() => {
     const edge = new THREE.MeshStandardMaterial({
       color: '#171E2E',
-      roughness: 0.78,
-      metalness: 0.08,
+      roughness: 0.9,
+      metalness: 0.05,
     });
     const inside = new THREE.MeshStandardMaterial({
       color: '#222C42',
-      roughness: 0.85,
-      metalness: 0.04,
+      roughness: 0.92,
+      metalness: 0.03,
     });
     const back = new THREE.MeshStandardMaterial({
       map: backCoverTex,
-      roughness: 0.76,
-      metalness: 0.1,
+      roughness: 0.88,
+      metalness: 0.07,
     });
     return [edge, edge, edge, edge, inside, back];
   }, [backCoverTex]);
@@ -133,171 +147,183 @@ export function HardcoverBook({
     };
   }, [frontCoverMaterials, backCoverMaterials]);
 
+  const targetEuler = useMemo(() => new THREE.Euler(), []);
+
   useFrame((state, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
-    const parallaxLerp = reducedMotion ? 1 : Math.min(1, delta * 8);
 
-    const target = isOpen ? 1 : 0;
-    if (reducedMotion) {
-      coverProgressRef.current = target;
-    } else if (coverProgressRef.current !== target) {
-      const durationMs = 520;
-      const t = Math.min(1, (performance.now() - coverAnimRef.current.startMs) / durationMs);
-      const eased = 1 - Math.pow(1 - t, 3);
-      coverProgressRef.current = THREE.MathUtils.lerp(coverAnimRef.current.from, target, eased);
-      if (t >= 1) coverProgressRef.current = target;
+    // Smooth X centering shift between Closed Cover (offset = 0) and Open Spread (+PAGE_WIDTH / 2)
+    if (centerGroupRef.current) {
+      const targetShiftX = bookOpened ? PAGE_WIDTH / 2 : 0;
+      const hoverLift = !bookOpened && coverHovered && !reducedMotion ? 0.04 : 0;
+      const targetY = (bookOpened ? (zoomed ? 0.0 : 0.02) : 0.04) + hoverLift;
+
+      if (reducedMotion) {
+        centerGroupRef.current.position.x = targetShiftX;
+        centerGroupRef.current.position.y = targetY;
+      } else {
+        easing.damp(centerGroupRef.current.position, 'x', targetShiftX, 0.24, delta);
+        easing.damp(centerGroupRef.current.position, 'y', targetY, 0.22, delta);
+      }
     }
 
-    const openProgress = coverProgressRef.current;
-
-    if (rootRef.current) {
-      // Deterministic slide from centered closed cover (-PAGE_WIDTH/2) to centered open spine (0)
-      const baseX = THREE.MathUtils.lerp(-PAGE_WIDTH / 2, 0, openProgress);
-      const hoverLift = !isOpen && coverHovered && !reducedMotion ? 0.06 : 0;
-      const baseY = THREE.MathUtils.lerp(0.18 + hoverLift, 0.06, openProgress);
-      const baseRotX = THREE.MathUtils.lerp(-0.14, 0, openProgress);
-      const baseRotY = THREE.MathUtils.lerp(
-        coverHovered && !reducedMotion ? -0.05 : -0.12,
-        0,
-        openProgress
-      );
-      const baseRotZ = THREE.MathUtils.lerp(0.02, 0, openProgress);
-
+    // Subtle pointer parallax via easing.dampE (calmed further when zoomed for effortless reading)
+    if (rigRef.current) {
       const px = reducedMotion ? 0 : state.pointer.x;
       const py = reducedMotion ? 0 : state.pointer.y;
-      const parallaxScale = THREE.MathUtils.lerp(0.07, 0.012, openProgress);
 
-      rootRef.current.position.x = baseX;
-      rootRef.current.position.y = THREE.MathUtils.lerp(rootRef.current.position.y, baseY, parallaxLerp);
-      rootRef.current.rotation.x = THREE.MathUtils.lerp(
-        rootRef.current.rotation.x,
-        baseRotX - py * parallaxScale * 0.6,
-        parallaxLerp
-      );
-      rootRef.current.rotation.y = THREE.MathUtils.lerp(
-        rootRef.current.rotation.y,
-        baseRotY + px * parallaxScale,
-        parallaxLerp
-      );
-      rootRef.current.rotation.z = baseRotZ;
+      const baseRotX = bookOpened ? (zoomed ? 0 : -0.015) : -0.055;
+      const baseRotY = bookOpened ? 0 : coverHovered && !reducedMotion ? -0.05 : -0.12;
+      const baseRotZ = bookOpened ? 0 : 0.012;
+
+      const zoomDamp = zoomed ? 0.3 : 1;
+      const tiltX = (bookOpened ? 0.022 : 0.06) * zoomDamp;
+      const tiltY = (bookOpened ? 0.036 : 0.09) * zoomDamp;
+
+      targetEuler.set(baseRotX - py * tiltX, baseRotY + px * tiltY, baseRotZ);
+
+      if (reducedMotion) {
+        rigRef.current.rotation.copy(targetEuler);
+      } else {
+        easing.dampE(rigRef.current.rotation, targetEuler, 0.24, delta);
+      }
     }
 
+    // Front Hardcover rigid board hinge rotation & anti-clipping Z offset
     if (frontCoverPivotRef.current) {
-      frontCoverPivotRef.current.rotation.y = -openProgress * Math.PI;
-      const closedZ = (INNER_LEAVES_COUNT + 1) * PAGE_DEPTH + COVER_THICKNESS * 0.52;
-      const openZ = -COVER_THICKNESS * 0.55;
-      frontCoverPivotRef.current.position.z = THREE.MathUtils.lerp(closedZ, openZ, openProgress);
+      const targetAngle = bookOpened ? -Math.PI : 0;
+      const closedZ = TOTAL_SHEETS * SHEET_Z_GAP + COVER_THICKNESS * 0.5 + 0.002;
+      const openZ = -SHEET_Z_GAP - COVER_THICKNESS * 0.5 - 0.002;
+      const targetZ = bookOpened ? openZ : closedZ;
+
+      if (reducedMotion) {
+        frontCoverPivotRef.current.rotation.y = targetAngle;
+        frontCoverPivotRef.current.position.z = targetZ;
+      } else {
+        const coverSmooth = bookOpened ? EASING_FACTOR * 0.92 : EASING_FACTOR * 1.08;
+        easing.dampAngle(frontCoverPivotRef.current.rotation, 'y', targetAngle, coverSmooth, delta);
+        easing.damp(frontCoverPivotRef.current.position, 'z', targetZ, 0.16, delta);
+      }
     }
 
-    if (ribbonRef.current && !reducedMotion) {
-      ribbonRef.current.rotation.z = Math.sin(state.clock.elapsedTime * 1.4) * 0.025;
+    // Tuck rigid spine smoothly behind the opened book gutter so it never pokes through the pages
+    if (spineMeshRef.current) {
+      const stackH = TOTAL_SHEETS * SHEET_Z_GAP;
+      const closedSpineZ = stackH * 0.42;
+      const openSpineZ = -SHEET_Z_GAP - COVER_THICKNESS * 0.9;
+      const targetSpineZ = bookOpened ? openSpineZ : closedSpineZ;
+      const targetScaleZ = bookOpened ? 0.34 : 1;
+
+      if (reducedMotion) {
+        spineMeshRef.current.position.z = targetSpineZ;
+        spineMeshRef.current.scale.z = targetScaleZ;
+      } else {
+        easing.damp(spineMeshRef.current.position, 'z', targetSpineZ, 0.2, delta);
+        easing.damp(spineMeshRef.current.scale, 'z', targetScaleZ, 0.2, delta);
+      }
     }
   });
 
-  const pageStackHeight = (INNER_LEAVES_COUNT + 2) * PAGE_DEPTH;
+  const stackHeight = TOTAL_SHEETS * SHEET_Z_GAP;
+  const backCoverZ = -SHEET_Z_GAP - COVER_THICKNESS * 0.5 - 0.002;
+
+  const handleCoverClick = (e: ThreeEvent<MouseEvent>) => {
+    if (bookOpened || e.delta > 8) return;
+    e.stopPropagation();
+    onOpenBook();
+  };
 
   return (
-    <group ref={rootRef} position={[-PAGE_WIDTH / 2, 0, 0]}>
-      {/* Rigid Spine */}
-      <mesh
-        position={[-COVER_THICKNESS * 0.55, 0, pageStackHeight * 0.35]}
-        castShadow
-        receiveShadow
-      >
-        <boxGeometry
-          args={[
-            COVER_THICKNESS * 1.15,
-            COVER_HEIGHT,
-            pageStackHeight + COVER_THICKNESS * 2.1,
-          ]}
-        />
-        <meshStandardMaterial map={spineTex} roughness={0.78} metalness={0.12} />
-      </mesh>
+    <group ref={rigRef}>
+      {/* Inner shift group: spine starts at -PAGE_WIDTH/2 so closed cover is centered at x = 0 */}
+      <group ref={centerGroupRef} position={[0, 0.04, 0]}>
+        <group position={[-PAGE_WIDTH / 2, 0, 0]}>
+          {/* Rigid Hardcover Spine */}
+          <mesh
+            ref={spineMeshRef}
+            position={[-COVER_THICKNESS * 0.52, 0, stackHeight * 0.42]}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry
+              args={[
+                COVER_THICKNESS * 1.15,
+                COVER_HEIGHT,
+                stackHeight + COVER_THICKNESS * 2.2,
+              ]}
+            />
+            <meshStandardMaterial map={spineTex} roughness={0.9} metalness={0.06} />
+          </mesh>
 
-      {/* Rigid Back Cover Board */}
-      <mesh
-        position={[COVER_WIDTH / 2 - COVER_OVERHANG * 0.15, 0, -COVER_THICKNESS * 0.65]}
-        material={backCoverMaterials}
-        castShadow
-        receiveShadow
-      >
-        <boxGeometry args={[COVER_WIDTH, COVER_HEIGHT, COVER_THICKNESS]} />
-      </mesh>
+          {/* Rigid Back Cover Board */}
+          <mesh
+            position={[COVER_WIDTH / 2 - 0.01, 0, backCoverZ]}
+            material={backCoverMaterials}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry args={[COVER_WIDTH, COVER_HEIGHT, COVER_THICKNESS]} />
+          </mesh>
 
-      {/* Base Cream Paper Block backing (right side physical thickness) */}
-      <mesh position={[PAGE_WIDTH / 2, 0, -PAGE_DEPTH * 0.8]} receiveShadow>
-        <boxGeometry args={[PAGE_WIDTH - 0.01, PAGE_HEIGHT - 0.01, PAGE_DEPTH * 2.2]} />
-        <meshStandardMaterial color="#EFE8DC" roughness={0.92} />
-      </mesh>
+          {/* Terracotta Bookmark Ribbon peeking beneath bottom page edge */}
+          <mesh
+            position={[PAGE_WIDTH * 0.34, -PAGE_HEIGHT / 2 - 0.045, -PAGE_DEPTH * 0.4]}
+            castShadow
+          >
+            <boxGeometry args={[0.062, 0.15, 0.0035]} />
+            <meshStandardMaterial color="#E05A47" roughness={0.84} metalness={0.02} />
+          </mesh>
 
-      {/* Final Resting Sheet (Spread 7 Right Face) */}
-      <mesh position={[PAGE_WIDTH / 2, 0, PAGE_DEPTH * 0.5]} receiveShadow>
-        <planeGeometry args={[PAGE_WIDTH, PAGE_HEIGHT]} />
-        <meshStandardMaterial map={spread7RightTex} roughness={0.86} metalness={0.02} />
-      </mesh>
+          {/* 8 Subdivided 30-segment SkinnedMesh Sheets */}
+          {sheetTextures.map((texPair, sheetIdx) => {
+            const isOpened = sheetIdx < delayedPage;
+            const isTopLeft = bookOpened && sheetIdx === delayedPage - 1;
+            const isTopRight = bookOpened && sheetIdx === delayedPage && delayedPage < TOTAL_SPREADS;
+            const isInteractive = isTopLeft || isTopRight;
 
-      {/* Terracotta Ribbon Bookmark peeking beneath bottom edge */}
-      <mesh
-        ref={ribbonRef}
-        position={[PAGE_WIDTH * 0.32, -PAGE_HEIGHT / 2 - 0.12, PAGE_DEPTH * 0.3]}
-        castShadow
-      >
-        <boxGeometry args={[0.075, 0.36, 0.004]} />
-        <meshStandardMaterial color="#E05A47" roughness={0.78} metalness={0.04} />
-      </mesh>
+            return (
+              <BookSheet
+                key={sheetIdx}
+                sheetIndex={sheetIdx}
+                opened={isOpened}
+                bookOpened={bookOpened}
+                interactive={isInteractive}
+                frontTexture={texPair.front}
+                backTexture={texPair.back}
+                reducedMotion={reducedMotion}
+                onClickSheet={() => {
+                  if (isTopRight) onNextPage();
+                  else if (isTopLeft) onPrevPage();
+                }}
+              />
+            );
+          })}
 
-      {/* 6 Curving 5-Bone SkinnedMesh Leaves (Spreads 1..7) */}
-      {leafTextures.map((texPair, idx) => {
-        const leafNum = idx + 1;
-        return (
-          <BookSheet
-            key={leafNum}
-            leafIndex={leafNum}
-            totalLeaves={INNER_LEAVES_COUNT + 1}
-            turned={spreadIndex >= leafNum + 1}
-            frontTexture={texPair.front}
-            backTexture={texPair.back}
-            reducedMotion={reducedMotion}
-          />
-        );
-      })}
-
-      {/* Rigid Front Hardcover Board + Inside Spread 1 Left Paste-Down */}
-      <group
-        ref={frontCoverPivotRef}
-        position={[0, 0, (INNER_LEAVES_COUNT + 1) * PAGE_DEPTH + COVER_THICKNESS * 0.52]}
-      >
-        <mesh
-          position={[COVER_WIDTH / 2 - COVER_OVERHANG * 0.15, 0, 0]}
-          material={frontCoverMaterials}
-          castShadow
-          receiveShadow
-          onClick={(e) => {
-            if (!isOpen) {
-              e.stopPropagation();
-              onOpenBook();
-            }
-          }}
-          onPointerOver={(e) => {
-            if (!isOpen) {
-              e.stopPropagation();
-              setCoverHovered(true);
-            }
-          }}
-          onPointerOut={() => setCoverHovered(false)}
-        >
-          <boxGeometry args={[COVER_WIDTH, COVER_HEIGHT, COVER_THICKNESS]} />
-        </mesh>
-
-        {/* Inside Front Cover Paste-Down Paper (Spread 1 Left) */}
-        <mesh
-          position={[PAGE_WIDTH / 2, 0, -COVER_THICKNESS * 0.515]}
-          rotation={[0, Math.PI, 0]}
-          receiveShadow
-        >
-          <planeGeometry args={[PAGE_WIDTH, PAGE_HEIGHT]} />
-          <meshStandardMaterial map={spread1LeftTex} roughness={0.86} metalness={0.02} />
-        </mesh>
+          {/* Rigid Front Hardcover Board */}
+          <group
+            ref={frontCoverPivotRef}
+            position={[0, 0, TOTAL_SHEETS * SHEET_Z_GAP + COVER_THICKNESS * 0.5 + 0.002]}
+          >
+            <mesh
+              position={[COVER_WIDTH / 2 - 0.01, 0, 0]}
+              material={frontCoverMaterials}
+              castShadow
+              receiveShadow
+              onClick={handleCoverClick}
+              onPointerOver={(e) => {
+                if (!bookOpened) {
+                  e.stopPropagation();
+                  setCoverHovered(true);
+                }
+              }}
+              onPointerOut={() => {
+                if (coverHovered) setCoverHovered(false);
+              }}
+            >
+              <boxGeometry args={[COVER_WIDTH, COVER_HEIGHT, COVER_THICKNESS]} />
+            </mesh>
+          </group>
+        </group>
       </group>
     </group>
   );

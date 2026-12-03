@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { useBookStore } from '../store/useBookStore';
 
-type SoundKind = 'flip' | 'cover';
+export type SoundKind = 'flip' | 'cover';
 
 export function usePageSound() {
-  const [enabled, setEnabled] = useState(false);
+  const enabled = useBookStore((s) => s.soundEnabled);
+  const toggleStore = useBookStore((s) => s.toggleSound);
   const ctxRef = useRef<AudioContext | null>(null);
 
   const ensureContext = useCallback((): AudioContext | null => {
@@ -23,8 +25,8 @@ export function usePageSound() {
   }, []);
 
   const play = useCallback(
-    (kind: SoundKind = 'flip') => {
-      if (!enabled) return;
+    (kind: SoundKind = 'flip', rapid = false) => {
+      if (!useBookStore.getState().soundEnabled) return;
       const ctx = ensureContext();
       if (!ctx) return;
 
@@ -34,8 +36,8 @@ export function usePageSound() {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(118, now);
-        osc.frequency.exponentialRampToValueAtTime(52, now + 0.14);
+        osc.frequency.setValueAtTime(116, now);
+        osc.frequency.exponentialRampToValueAtTime(50, now + 0.14);
 
         gain.gain.setValueAtTime(0.001, now);
         gain.gain.linearRampToValueAtTime(0.11, now + 0.015);
@@ -48,8 +50,8 @@ export function usePageSound() {
         return;
       }
 
-      // Synthesize crisp tactile paper-turn rustle with filtered noise burst
-      const duration = 0.28;
+      // Filtered white-noise envelope for crisp tactile paper-turn rustle
+      const duration = rapid ? 0.18 : 0.28;
       const sampleCount = Math.floor(ctx.sampleRate * duration);
       const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -72,13 +74,14 @@ export function usePageSound() {
       const bandpass = ctx.createBiquadFilter();
       bandpass.type = 'bandpass';
       bandpass.frequency.setValueAtTime(1450, now);
-      bandpass.frequency.exponentialRampToValueAtTime(2600, now + 0.12);
+      bandpass.frequency.exponentialRampToValueAtTime(2600, now + duration * 0.42);
       bandpass.frequency.exponentialRampToValueAtTime(980, now + duration);
       bandpass.Q.value = 1.1;
 
       const gain = ctx.createGain();
+      const peakGain = rapid ? 0.14 : 0.22;
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.24, now + 0.045);
+      gain.gain.linearRampToValueAtTime(peakGain, now + 0.04);
       gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
       source.connect(bandpass);
@@ -87,18 +90,16 @@ export function usePageSound() {
       source.start(now);
       source.stop(now + duration);
     },
-    [enabled, ensureContext]
+    [ensureContext]
   );
 
   const toggle = useCallback(() => {
-    setEnabled((prev) => {
-      const next = !prev;
-      if (next) {
-        ensureContext();
-      }
-      return next;
-    });
-  }, [ensureContext]);
+    const nextEnabled = !useBookStore.getState().soundEnabled;
+    if (nextEnabled) {
+      ensureContext();
+    }
+    toggleStore();
+  }, [ensureContext, toggleStore]);
 
   useEffect(() => {
     return () => {
