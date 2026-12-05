@@ -124,6 +124,7 @@ function CoverMotionDriver({
 }
 
 interface HardcoverBookProps {
+  bookPresented: boolean;
   currentPage: number;
   delayedPage: number;
   lang: Lang;
@@ -131,12 +132,23 @@ interface HardcoverBookProps {
   zoomed: boolean;
   drawerOpen: boolean;
   reducedMotion: boolean;
+  onPresentBook: () => void;
   onOpenBook: () => void;
   onNextPage: () => void;
   onPrevPage: () => void;
 }
 
+const REST_POS_Y = -0.56;
+const REST_POS_Z = -0.82;
+const REST_ROT_X = -1.14;
+const REST_ROT_Y = 0.16;
+const REST_ROT_Z = -0.26;
+const REST_SCALE = 0.78;
+const FLY_IN_DURATION = 0.92;
+const LAY_DOWN_DURATION = 0.72;
+
 export function HardcoverBook({
+  bookPresented,
   currentPage,
   delayedPage,
   lang,
@@ -144,6 +156,7 @@ export function HardcoverBook({
   zoomed,
   drawerOpen,
   reducedMotion,
+  onPresentBook,
   onOpenBook,
   onNextPage,
   onPrevPage,
@@ -154,11 +167,28 @@ export function HardcoverBook({
   const spineMeshRef = useRef<THREE.Mesh>(null);
   const centerXSpringRef = useRef(createSpringState(delayedPage > 0 ? PAGE_WIDTH / 2 : 0));
   const prevDelayedPageRef = useRef(delayedPage);
+  const prevPresentedRef = useRef(bookPresented);
+  const presentRawRef = useRef(bookPresented ? 1 : 0);
+  const restHoverRef = useRef({ current: 0 });
   const [coverHovered, setCoverHovered] = useState(false);
 
   const bookOpened = delayedPage > 0;
   const isMultiFlip = Math.abs(currentPage - delayedPage) > 1;
-  const canHoverCover = !bookOpened && !drawerOpen;
+  const canHoverResting = !bookPresented && !bookOpened && !drawerOpen;
+  const canHoverCover = bookPresented && !bookOpened && !drawerOpen;
+
+  useEffect(() => {
+    bookMotionState.presentProgress = presentRawRef.current;
+  }, []);
+
+  useEffect(() => {
+    if (prevPresentedRef.current !== bookPresented) {
+      if (bookPresented) {
+        bookMotionState.lastPresentAt = performance.now();
+      }
+      prevPresentedRef.current = bookPresented;
+    }
+  }, [bookPresented]);
 
   useEffect(() => {
     if (prevDelayedPageRef.current !== delayedPage) {
@@ -169,14 +199,14 @@ export function HardcoverBook({
   }, [delayedPage]);
 
   useEffect(() => {
-    if (!canHoverCover && coverHovered) {
+    if (!canHoverCover && !canHoverResting && coverHovered) {
       setCoverHovered(false);
       const store = useBookStore.getState();
       if (store.cursorHint === 'open') {
         store.setCursorHint('default');
       }
     }
-  }, [canHoverCover, coverHovered]);
+  }, [canHoverCover, canHoverResting, coverHovered]);
 
   useEffect(() => {
     return () => {
@@ -308,6 +338,22 @@ export function HardcoverBook({
   }, [lang]);
 
   const targetEuler = useMemo(() => new THREE.Euler(), []);
+  const initialRigPose = useMemo(
+    () => ({
+      position: [0, bookPresented ? 0 : REST_POS_Y, bookPresented ? 0 : REST_POS_Z] as [
+        number,
+        number,
+        number,
+      ],
+      rotation: (bookPresented
+        ? [-0.055, -0.12, 0.012]
+        : [REST_ROT_X, REST_ROT_Y, REST_ROT_Z]) as [number, number, number],
+      scale: bookPresented ? 1 : REST_SCALE,
+    }),
+    // Only capture initial mount pose so re-renders never snap rigRef mid-flight
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   useFrame((_, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
@@ -315,6 +361,35 @@ export function HardcoverBook({
     const isCoverDrag =
       bookMotionState.isDragging &&
       (bookMotionState.dragKind === 'cover-open' || bookMotionState.dragKind === 'cover-close');
+
+    // Advance lying-to-upright fly-in presentation timeline (0 = resting on desk, 1 = hero cover)
+    if (reducedMotion) {
+      presentRawRef.current = bookPresented ? 1 : 0;
+      restHoverRef.current.current = 0;
+    } else {
+      if (bookPresented && presentRawRef.current < 1) {
+        presentRawRef.current = Math.min(1, presentRawRef.current + delta / FLY_IN_DURATION);
+      } else if (!bookPresented && presentRawRef.current > 0) {
+        presentRawRef.current = Math.max(0, presentRawRef.current - delta / LAY_DOWN_DURATION);
+      }
+      easing.damp(
+        restHoverRef.current,
+        'current',
+        canHoverResting && coverHovered ? 1 : 0,
+        0.16,
+        delta
+      );
+    }
+
+    const t = presentRawRef.current;
+    const presentEase = bookPresented
+      ? 1 - Math.pow(1 - t, 3)
+      : t * t * (3 - 2 * t);
+    const flightArc = reducedMotion ? 0 : Math.sin(Math.PI * t);
+    const approachArc = reducedMotion ? 0 : Math.sin(Math.PI * Math.pow(t, 0.85));
+    const restHover = restHoverRef.current.current;
+
+    bookMotionState.presentProgress = presentEase;
 
     // Centering shift smoothly tracks live cover opening progress (0 when closed -> +PAGE_WIDTH/2 when open)
     if (centerGroupRef.current) {
@@ -324,7 +399,9 @@ export function HardcoverBook({
           ? PAGE_WIDTH / 2
           : 0;
       const hoverLift =
-        canHoverCover && coverHovered && !bookMotionState.isDragging && !reducedMotion ? 0.04 : 0;
+        canHoverCover && coverHovered && !bookMotionState.isDragging && !reducedMotion && presentEase > 0.9
+          ? 0.04
+          : 0;
       const targetY = THREE.MathUtils.lerp(0.04, zoomed ? 0.0 : 0.02, coverP) + hoverLift;
 
       if (reducedMotion) {
@@ -348,31 +425,55 @@ export function HardcoverBook({
       }
     }
 
-    // Subtle pointer parallax via easing.dampE (calmed when dragging, zoomed, or drawer open)
+    // Rig transform: blends tabletop resting pose -> cinematic fly-in arc -> upright hero cover with parallax
     if (rigRef.current) {
       const motionMuted = reducedMotion || drawerOpen;
       const dragCalm = bookMotionState.isDragging ? 0.25 : 1;
-      const px = motionMuted ? 0 : bookMotionState.pointerX * dragCalm;
-      const py = motionMuted ? 0 : bookMotionState.pointerY * dragCalm;
+      const parallaxScale = (0.22 + 0.78 * presentEase) * dragCalm;
+      const px = motionMuted ? 0 : bookMotionState.pointerX * parallaxScale;
+      const py = motionMuted ? 0 : bookMotionState.pointerY * parallaxScale;
 
       const closedRotY =
-        coverHovered && canHoverCover && !bookMotionState.isDragging && !reducedMotion
+        canHoverCover && coverHovered && !bookMotionState.isDragging && !reducedMotion && presentEase > 0.9
           ? -0.05
           : -0.12;
-      const baseRotX = THREE.MathUtils.lerp(-0.055, zoomed ? 0 : -0.015, coverP);
-      const baseRotY = THREE.MathUtils.lerp(closedRotY, 0, coverP);
-      const baseRotZ = THREE.MathUtils.lerp(0.012, 0, coverP);
+      const heroRotX = THREE.MathUtils.lerp(-0.055, zoomed ? 0 : -0.015, coverP);
+      const heroRotY = THREE.MathUtils.lerp(closedRotY, 0, coverP);
+      const heroRotZ = THREE.MathUtils.lerp(0.012, 0, coverP);
 
       const zoomDamp = zoomed ? 0.3 : 1;
       const tiltX = THREE.MathUtils.lerp(0.06, 0.022, coverP) * zoomDamp;
       const tiltY = THREE.MathUtils.lerp(0.09, 0.036, coverP) * zoomDamp;
 
-      targetEuler.set(baseRotX - py * tiltX, baseRotY + px * tiltY, baseRotZ);
+      const restRotX = REST_ROT_X + restHover * 0.09;
+      const restPosY = REST_POS_Y + restHover * 0.07;
+      const restPosZ = REST_POS_Z + restHover * 0.08;
+      const restScale = REST_SCALE + restHover * 0.02;
+
+      const targetPosY = THREE.MathUtils.lerp(restPosY, 0, presentEase) + flightArc * 0.14;
+      const targetPosZ = THREE.MathUtils.lerp(restPosZ, 0, presentEase) + approachArc * 0.22;
+      const targetScale = THREE.MathUtils.lerp(restScale, 1.0, presentEase);
+
+      targetEuler.set(
+        THREE.MathUtils.lerp(restRotX, heroRotX, presentEase) - py * tiltX,
+        THREE.MathUtils.lerp(REST_ROT_Y, heroRotY, presentEase) - flightArc * 0.18 + px * tiltY,
+        THREE.MathUtils.lerp(REST_ROT_Z, heroRotZ, presentEase)
+      );
 
       if (reducedMotion) {
+        rigRef.current.position.set(0, targetPosY, targetPosZ);
+        rigRef.current.scale.setScalar(targetScale);
         rigRef.current.rotation.copy(targetEuler);
       } else {
-        easing.dampE(rigRef.current.rotation, targetEuler, 0.24, delta);
+        const isInFlight = t > 0.001 && t < 0.999;
+        const posSmooth = isInFlight ? 0.05 : 0.16;
+        const rotSmooth = isInFlight ? 0.06 : 0.22;
+        easing.damp(rigRef.current.position, 'y', targetPosY, posSmooth, delta);
+        easing.damp(rigRef.current.position, 'z', targetPosZ, posSmooth, delta);
+        easing.damp(rigRef.current.scale, 'x', targetScale, posSmooth, delta);
+        rigRef.current.scale.y = rigRef.current.scale.x;
+        rigRef.current.scale.z = rigRef.current.scale.x;
+        easing.dampE(rigRef.current.rotation, targetEuler, rotSmooth, delta);
       }
     }
   });
@@ -380,9 +481,19 @@ export function HardcoverBook({
   const stackHeight = TOTAL_SHEETS * SHEET_Z_GAP;
   const backCoverZ = -SHEET_Z_GAP - COVER_THICKNESS * 0.5 - 0.002;
 
+  const handleLyingBookClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!canHoverResting || e.delta > DRAG_DEADZONE_PX) {
+      return;
+    }
+    e.stopPropagation();
+    setCoverHovered(false);
+    onPresentBook();
+  };
+
   const handleCoverClick = (e: ThreeEvent<MouseEvent>) => {
     if (
       !canHoverCover ||
+      bookMotionState.presentProgress < 0.85 ||
       e.delta > DRAG_DEADZONE_PX ||
       bookMotionState.isDragging ||
       performance.now() - bookMotionState.lastDragEndAt < 120
@@ -393,8 +504,17 @@ export function HardcoverBook({
     onOpenBook();
   };
 
+  const handleBookEdgeClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+  };
+
   return (
-    <group ref={rigRef}>
+    <group
+      ref={rigRef}
+      position={initialRigPose.position}
+      rotation={initialRigPose.rotation}
+      scale={initialRigPose.scale}
+    >
       {/* Update front cover progress, hinge, and spine BEFORE BookSheet[0..7] run their useFrame */}
       <CoverMotionDriver
         bookOpened={bookOpened}
@@ -407,6 +527,35 @@ export function HardcoverBook({
       {/* Inner shift group: spine starts at -PAGE_WIDTH/2 so closed cover is centered at x = 0 */}
       <group ref={centerGroupRef} position={[0, 0.04, 0]}>
         <group position={[-PAGE_WIDTH / 2, 0, 0]}>
+          {/* Full-book clickable hit proxy while lying on the tabletop (cover, spine & page edges) */}
+          {canHoverResting && (
+            <mesh
+              position={[COVER_WIDTH / 2 - 0.01, 0, stackHeight * 0.45]}
+              onClick={handleLyingBookClick}
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                setCoverHovered(true);
+                useBookStore.getState().setCursorHint('open');
+              }}
+              onPointerOut={() => {
+                setCoverHovered(false);
+                const store = useBookStore.getState();
+                if (store.cursorHint === 'open') {
+                  store.setCursorHint('default');
+                }
+              }}
+            >
+              <boxGeometry
+                args={[
+                  COVER_WIDTH + 0.1,
+                  COVER_HEIGHT + 0.1,
+                  stackHeight + COVER_THICKNESS * 3.0,
+                ]}
+              />
+              <meshBasicMaterial transparent opacity={0} colorWrite={false} depthWrite={false} />
+            </mesh>
+          )}
+
           {/* Rigid Hardcover Spine (strictly behind x = 0 so it never clips Sheet 0) */}
           <mesh
             ref={spineMeshRef}
@@ -414,6 +563,7 @@ export function HardcoverBook({
             material={spineMaterial}
             castShadow
             receiveShadow
+            onClick={canHoverCover ? handleBookEdgeClick : undefined}
           >
             <boxGeometry
               args={[
@@ -430,6 +580,7 @@ export function HardcoverBook({
             material={backCoverMaterials}
             castShadow
             receiveShadow
+            onClick={canHoverCover ? handleBookEdgeClick : undefined}
           >
             <boxGeometry args={[COVER_WIDTH, COVER_HEIGHT, COVER_THICKNESS]} />
           </mesh>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useBookStore } from '../store/useBookStore';
 
-export type SoundKind = 'flip' | 'cover' | 'prop';
+export type SoundKind = 'flip' | 'cover' | 'prop' | 'lift';
 
 export function usePageSound() {
   const enabled = useBookStore((s) => s.soundEnabled);
@@ -47,6 +47,55 @@ export function usePageSound() {
         gain.connect(ctx.destination);
         osc.start(now);
         osc.stop(now + 0.08);
+        return;
+      }
+
+      if (kind === 'lift') {
+        // Warm soft hardcover lift + rising air swoosh
+        const osc = ctx.createOscillator();
+        const oscGain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(76, now);
+        osc.frequency.exponentialRampToValueAtTime(142, now + 0.16);
+        osc.frequency.exponentialRampToValueAtTime(92, now + 0.34);
+
+        oscGain.gain.setValueAtTime(0.001, now);
+        oscGain.gain.linearRampToValueAtTime(0.08, now + 0.04);
+        oscGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
+
+        osc.connect(oscGain);
+        oscGain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.38);
+
+        const duration = 0.36;
+        const sampleCount = Math.floor(ctx.sampleRate * duration);
+        const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < sampleCount; i++) {
+          const env = Math.sin((i / sampleCount) * Math.PI);
+          data[i] = (Math.random() * 2 - 1) * env * 0.25;
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(420, now);
+        filter.frequency.exponentialRampToValueAtTime(1280, now + duration * 0.55);
+        filter.frequency.exponentialRampToValueAtTime(520, now + duration);
+        filter.Q.value = 0.9;
+
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.001, now);
+        nGain.gain.linearRampToValueAtTime(0.11, now + 0.08);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(ctx.destination);
+        noise.start(now);
+        noise.stop(now + duration);
         return;
       }
 

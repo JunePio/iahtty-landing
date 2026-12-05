@@ -139,6 +139,12 @@ export function SpatialAtmosphere({
           Math.sin((flipElapsed / 480) * Math.PI)
         : 0;
 
+    const presentElapsed = performance.now() - bookMotionState.lastPresentAt;
+    const presentLift =
+      bookMotionState.lastPresentAt > 0 && presentElapsed >= 0 && presentElapsed < 760
+        ? 0.24 * Math.sin((presentElapsed / 760) * Math.PI)
+        : 0;
+
     for (let i = 0; i < count; i++) {
       const idx = i * 3;
       let x = arr[idx];
@@ -150,7 +156,9 @@ export function SpatialAtmosphere({
       const flipGust = flipBell * Math.exp(-Math.abs(x));
 
       x += (0.018 * Math.sin(0.7 * t + phase) + 0.14 * velX * df + flipGust) * delta;
-      y += (0.024 + 0.012 * Math.cos(0.9 * t + phase) + 0.1 * velY * df) * delta;
+      y +=
+        (0.024 + 0.012 * Math.cos(0.9 * t + phase) + 0.1 * velY * df + presentLift * df) *
+        delta;
 
       if (x > 2.85) x = -2.85;
       else if (x < -2.85) x = 2.85;

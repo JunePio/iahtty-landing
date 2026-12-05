@@ -87,11 +87,12 @@ export function StudioLighting({
       const px = motionMuted ? 0 : bookMotionState.pointerX;
       const py = motionMuted ? 0 : bookMotionState.pointerY;
 
+      const presentP = bookMotionState.presentProgress;
       const targetX = px * 1.65;
-      const targetY = py * 1.15 + 0.18;
-      const targetZ = isOpen ? 1.55 : 1.35;
+      const targetY = py * 1.15 + THREE.MathUtils.lerp(0.68, 0.18, presentP);
+      const targetZ = isOpen ? 1.55 : THREE.MathUtils.lerp(0.95, 1.35, presentP);
 
-      const baseIntensity = !isOpen ? 0.58 : zoomed ? 0.16 : 0.3;
+      const baseIntensity = !isOpen ? THREE.MathUtils.lerp(0.72, 0.58, presentP) : zoomed ? 0.16 : 0.3;
       const shimmer = motionMuted
         ? 0
         : 0.14 * Math.min(1, bookMotionState.pointerSpeed / 3.5);
@@ -107,8 +108,13 @@ export function StudioLighting({
     }
 
     if (perfConfig.enableContactShadows) {
+      const isPresenting =
+        bookMotionState.presentProgress > 0.002 && bookMotionState.presentProgress < 0.998;
       const needsDynamicBake =
-        isFlipping || bookMotionState.isDragging || now < bookMotionState.propTransitionUntil;
+        isFlipping ||
+        isPresenting ||
+        bookMotionState.isDragging ||
+        now < bookMotionState.propTransitionUntil;
       if (needsDynamicBake) {
         activeUntilRef.current = now + 750;
         if (!shadowActive) setShadowActive(true);
@@ -164,9 +170,9 @@ export function StudioLighting({
         castShadow={false}
       />
 
-      {/* Soft studio backdrop warm pool */}
+      {/* Soft studio backdrop warm pool (positioned well behind lying tabletop book at z = -1.68) */}
       {lightPoolTex && (
-        <mesh position={[0, -0.05, -0.65]} scale={[6.8, 4.8, 1]}>
+        <mesh position={[0, -0.05, -2.2]} scale={[8.6, 6.0, 1]}>
           <planeGeometry args={[1, 1]} />
           <meshBasicMaterial
             map={lightPoolTex}

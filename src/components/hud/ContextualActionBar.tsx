@@ -18,10 +18,12 @@ interface ContextualActionBarProps {
  * Fades in ONLY when the current 3D spread finishes flipping (isFlipping === false).
  */
 export function ContextualActionBar({ reducedMotion }: ContextualActionBarProps) {
+  const bookPresented = useBookStore((s) => s.bookPresented);
   const currentPage = useBookStore((s) => s.currentPage);
   const isFlipping = useBookStore((s) => s.isFlipping);
   const activeDrawer = useBookStore((s) => s.activeDrawer);
   const lang = useBookStore((s) => s.lang);
+  const presentBook = useBookStore((s) => s.presentBook);
   const openBook = useBookStore((s) => s.openBook);
   const closeBook = useBookStore((s) => s.closeBook);
   const goToPage = useBookStore((s) => s.goToPage);
@@ -41,7 +43,7 @@ export function ContextualActionBar({ reducedMotion }: ContextualActionBarProps)
     <AnimatePresence mode="wait">
       {visible && (
         <motion.div
-          key={`ctx-pills-${currentPage}-${lang}`}
+          key={`ctx-pills-${currentPage}-${bookPresented ? 'p' : 'r'}-${lang}`}
           role="region"
           aria-label={lang === 'ko' ? '현재 페이지 빠른 작업' : 'Current spread actions'}
           initial={{ opacity: 0, x: reducedMotion ? 0 : 8 }}
@@ -50,7 +52,14 @@ export function ContextualActionBar({ reducedMotion }: ContextualActionBarProps)
           transition={{ duration: reducedMotion ? 0 : 0.2, ease: 'easeOut' }}
           className="flex flex-wrap items-center justify-center gap-2"
         >
-          {currentPage === 0 && (
+          {currentPage === 0 && !bookPresented && (
+            <button type="button" onClick={presentBook} className={primaryPillClass}>
+              <BookOpen size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>{lang === 'ko' ? '책 들어올리기' : 'Pick Up Book'}</span>
+            </button>
+          )}
+
+          {currentPage === 0 && bookPresented && (
             <button type="button" onClick={openBook} className={primaryPillClass}>
               <BookOpen size={15} strokeWidth={1.5} aria-hidden="true" />
               <span>{copy.hud.openBook}</span>

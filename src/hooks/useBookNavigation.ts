@@ -17,6 +17,7 @@ export function useBookNavigation({
   isDesktop3D,
   onSound,
 }: UseBookNavigationOptions) {
+  const bookPresented = useBookStore((s) => s.bookPresented);
   const currentPage = useBookStore((s) => s.currentPage);
   const delayedPage = useBookStore((s) => s.delayedPage);
   const isFlipping = useBookStore((s) => s.isFlipping);
@@ -28,6 +29,17 @@ export function useBookNavigation({
 
   const wheelLockRef = useRef(0);
   const prevMobilePageRef = useRef(currentPage);
+  const prevPresentedRef = useRef(bookPresented);
+
+  // Trigger subtle book lift sound whenever book rises from tabletop to upright hero cover
+  useEffect(() => {
+    if (prevPresentedRef.current !== bookPresented) {
+      if (bookPresented) {
+        onSound?.('lift', false);
+      }
+      prevPresentedRef.current = bookPresented;
+    }
+  }, [bookPresented, onSound]);
 
   // Step delayedPage sequentially toward currentPage for organic multi-page riffle
   useEffect(() => {

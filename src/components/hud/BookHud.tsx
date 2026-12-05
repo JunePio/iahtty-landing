@@ -23,6 +23,7 @@ export function BookHud({
   onToggleSound,
 }: BookHudProps) {
   const lang = useBookStore((s) => s.lang);
+  const bookPresented = useBookStore((s) => s.bookPresented);
   const currentPage = useBookStore((s) => s.currentPage);
   const soundEnabled = useBookStore((s) => s.soundEnabled);
   const zoomed = useBookStore((s) => s.zoomed);
@@ -50,7 +51,13 @@ export function BookHud({
         <button
           type="button"
           onClick={closeBook}
-          aria-label={copy.hud.returnToCoverAria}
+          aria-label={
+            currentPage === 0 && bookPresented
+              ? lang === 'ko'
+                ? '책 다시 눕히기'
+                : 'Lay book back down'
+              : copy.hud.returnToCoverAria
+          }
           className="pointer-events-auto inline-flex min-h-[44px] items-baseline gap-2 rounded px-2.5 py-1.5 text-left text-book-ink transition-colors hover:bg-book-ink/5"
         >
           <span className="font-serif text-sm font-bold tracking-tight sm:text-base">
@@ -170,8 +177,20 @@ export function BookHud({
                 type="button"
                 onClick={nextPage}
                 disabled={!canNext}
-                aria-label={copy.hud.nextPage}
-                title={copy.hud.nextPage}
+                aria-label={
+                  !bookPresented
+                    ? lang === 'ko'
+                      ? '책 들어올리기'
+                      : 'Pick up book'
+                    : copy.hud.nextPage
+                }
+                title={
+                  !bookPresented
+                    ? lang === 'ko'
+                      ? '책 들어올리기'
+                      : 'Pick up book'
+                    : copy.hud.nextPage
+                }
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-book-ink transition-colors hover:bg-book-ink/5 disabled:opacity-35"
               >
                 <ChevronRight size={17} strokeWidth={1.6} aria-hidden="true" />

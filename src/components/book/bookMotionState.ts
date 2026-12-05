@@ -23,6 +23,10 @@ export interface BookMotionState {
   lastDragEndAt: number;
   /** Live visual front cover opening progress in [0, 1] shared across HardcoverBook, BookSheet, and CameraRig */
   coverProgress: number;
+  /** Live visual intro presentation progress in [0, 1]: 0 = lying on tabletop, 1 = upright hero cover */
+  presentProgress: number;
+  /** Timestamp (performance.now()) when book launches from tabletop for ribbon / bokeh impulses */
+  lastPresentAt: number;
   /** Non-null while pointer hovers an interactive 3D studio prop so canvas drag never hijacks prop clicks */
   hoveredPropId: string | null;
   /** Timestamp (performance.now()) & direction (+1 next / -1 prev) of last flip step for air-gust / ribbon impulses */
@@ -48,6 +52,8 @@ export const bookMotionState: BookMotionState = {
   isDragging: false,
   lastDragEndAt: 0,
   coverProgress: 0,
+  presentProgress: 0,
+  lastPresentAt: 0,
   hoveredPropId: null,
   lastFlipAt: 0,
   lastFlipDir: 1,
@@ -69,6 +75,8 @@ export function resetBookMotionState(): void {
   bookMotionState.isDragging = false;
   bookMotionState.lastDragEndAt = 0;
   bookMotionState.coverProgress = 0;
+  bookMotionState.presentProgress = 0;
+  bookMotionState.lastPresentAt = 0;
   bookMotionState.hoveredPropId = null;
   bookMotionState.lastFlipAt = 0;
   bookMotionState.lastFlipDir = 1;

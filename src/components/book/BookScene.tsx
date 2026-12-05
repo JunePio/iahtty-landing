@@ -6,6 +6,8 @@ import { STUDIO_BACKGROUNDS, type Lang } from '../../data/pages';
 import { type StudioPropSpec } from '../../data/studioProps';
 import { FrameBudgetMonitor, type PerformanceConfig } from '../../hooks/usePerformanceTier';
 import { useBookStore } from '../../store/useBookStore';
+import { DRAG_DEADZONE_PX } from './bookConstants';
+import { bookMotionState } from './bookMotionState';
 import { CameraRig } from './CameraRig';
 import { HardcoverBook } from './HardcoverBook';
 import { SpatialAtmosphere } from './SpatialAtmosphere';
@@ -13,6 +15,7 @@ import { StudioLighting } from './StudioLighting';
 import { StudioPropsLayer } from './StudioPropsLayer';
 
 interface BookSceneProps {
+  bookPresented: boolean;
   currentPage: number;
   delayedPage: number;
   isFlipping: boolean;
@@ -24,6 +27,8 @@ interface BookSceneProps {
   perfConfig: PerformanceConfig;
   documentVisible: boolean;
   onDowngradeTier: () => void;
+  onPresentBook: () => void;
+  onRestBook: () => void;
   onOpenBook: () => void;
   onNextPage: () => void;
   onPrevPage: () => void;
@@ -32,6 +37,7 @@ interface BookSceneProps {
 }
 
 export function BookScene({
+  bookPresented,
   currentPage,
   delayedPage,
   isFlipping,
@@ -43,6 +49,8 @@ export function BookScene({
   perfConfig,
   documentVisible,
   onDowngradeTier,
+  onPresentBook,
+  onRestBook,
   onOpenBook,
   onNextPage,
   onPrevPage,
@@ -62,6 +70,8 @@ export function BookScene({
   const targetBgColor = useMemo(() => new THREE.Color(STUDIO_BACKGROUNDS[0]), []);
 
   const isOpen = delayedPage > 0;
+  const canDismissPresentedCover =
+    bookPresented && currentPage === 0 && delayedPage === 0 && !drawerOpen;
 
   useEffect(() => {
     if (!readySignaledRef.current) {
@@ -119,6 +129,7 @@ export function BookScene({
       />
 
       <HardcoverBook
+        bookPresented={bookPresented}
         currentPage={currentPage}
         delayedPage={delayedPage}
         lang={lang}
@@ -126,10 +137,34 @@ export function BookScene({
         zoomed={zoomed}
         drawerOpen={drawerOpen}
         reducedMotion={reducedMotion}
+        onPresentBook={onPresentBook}
         onOpenBook={onOpenBook}
         onNextPage={onNextPage}
         onPrevPage={onPrevPage}
       />
+
+      {/* Transparent background catcher: clicking outside the upright front cover returns the book to resting tabletop pose */}
+      {canDismissPresentedCover && (
+        <mesh
+          position={[0, 0, -1.8]}
+          onClick={(e) => {
+            if (
+              e.button !== 0 ||
+              e.delta > DRAG_DEADZONE_PX ||
+              bookMotionState.isDragging ||
+              bookMotionState.presentProgress < 0.85 ||
+              performance.now() - bookMotionState.lastDragEndAt < 120
+            ) {
+              return;
+            }
+            e.stopPropagation();
+            onRestBook();
+          }}
+        >
+          <planeGeometry args={[28, 18]} />
+          <meshBasicMaterial transparent opacity={0} colorWrite={false} depthWrite={false} />
+        </mesh>
+      )}
 
       <StudioPropsLayer
         spreadIndex={delayedPage}

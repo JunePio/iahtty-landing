@@ -19,6 +19,7 @@ export function BookmarkRibbon({ reducedMotion }: BookmarkRibbonProps) {
   const seg2Ref = useRef<THREE.Group>(null);
   const swingSpringRef = useRef(createSpringState(0));
   const lastHandledFlipRef = useRef(0);
+  const lastHandledPresentRef = useRef(0);
 
   const { geometry, material } = useMemo(() => {
     const geom = new THREE.BoxGeometry(RIBBON_W, RIBBON_SEG_H, RIBBON_D);
@@ -57,6 +58,15 @@ export function BookmarkRibbon({ reducedMotion }: BookmarkRibbonProps) {
       lastHandledFlipRef.current = bookMotionState.lastFlipAt;
       swingSpringRef.current.velocity = THREE.MathUtils.clamp(
         swingSpringRef.current.velocity + bookMotionState.lastFlipDir * 2.2,
+        -5.0,
+        5.0
+      );
+    }
+
+    if (bookMotionState.lastPresentAt !== lastHandledPresentRef.current) {
+      lastHandledPresentRef.current = bookMotionState.lastPresentAt;
+      swingSpringRef.current.velocity = THREE.MathUtils.clamp(
+        swingSpringRef.current.velocity + 1.8,
         -5.0,
         5.0
       );

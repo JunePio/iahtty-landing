@@ -135,6 +135,7 @@ export default function BookCanvas({
   const dragSessionRef = useRef<DragSession | null>(null);
   const canvasElRef = useRef<HTMLCanvasElement | null>(null);
 
+  const bookPresented = useBookStore((s) => s.bookPresented);
   const currentPage = useBookStore((s) => s.currentPage);
   const delayedPage = useBookStore((s) => s.delayedPage);
   const isFlipping = useBookStore((s) => s.isFlipping);
@@ -143,6 +144,8 @@ export default function BookCanvas({
   const zoomed = useBookStore((s) => s.zoomed);
   const activeDrawer = useBookStore((s) => s.activeDrawer);
   const cursorHint = useBookStore((s) => s.cursorHint);
+  const presentBook = useBookStore((s) => s.presentBook);
+  const restBook = useBookStore((s) => s.restBook);
   const openBook = useBookStore((s) => s.openBook);
   const nextPage = useBookStore((s) => s.nextPage);
   const prevPage = useBookStore((s) => s.prevPage);
@@ -283,9 +286,15 @@ export default function BookCanvas({
             return;
           }
 
-          // Wait for multi-page index jumps to finish before initiating a single-sheet drag
+          // Require upright presentation & settled single-page state before starting a page drag
           const state = useBookStore.getState();
-          if (state.currentPage !== state.delayedPage) return;
+          if (
+            !state.bookPresented ||
+            bookMotionState.presentProgress < 0.85 ||
+            state.currentPage !== state.delayedPage
+          ) {
+            return;
+          }
 
           const rect = e.currentTarget.getBoundingClientRect();
           const visibleHalfWidth = Math.max(0.5, bookMotionState.visibleHalfWidth);
@@ -402,7 +411,7 @@ export default function BookCanvas({
           shadows
           frameloop={documentVisible ? 'always' : 'never'}
           dpr={perfConfig.dpr}
-          camera={{ position: [0, 0.03, 3.8], fov: 36, near: 0.1, far: 30 }}
+          camera={{ position: [0, 0.44, 4.5], fov: 36, near: 0.1, far: 30 }}
           gl={{
             antialias: true,
             toneMapping: THREE.ACESFilmicToneMapping,
@@ -422,6 +431,7 @@ export default function BookCanvas({
           }}
         >
           <BookScene
+            bookPresented={bookPresented}
             currentPage={currentPage}
             delayedPage={delayedPage}
             isFlipping={isFlipping}
@@ -433,6 +443,8 @@ export default function BookCanvas({
             perfConfig={perfConfig}
             documentVisible={documentVisible}
             onDowngradeTier={downgradeTier}
+            onPresentBook={presentBook}
+            onRestBook={restBook}
             onOpenBook={openBook}
             onNextPage={nextPage}
             onPrevPage={prevPage}

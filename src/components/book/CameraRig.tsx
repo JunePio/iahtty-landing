@@ -67,6 +67,7 @@ export function CameraRig({
     const aspect = size.width / Math.max(1, size.height);
 
     const openFrac = reducedMotion ? (isOpen ? 1 : 0) : bookMotionState.coverProgress;
+    const presentP = bookMotionState.presentProgress;
     const bookW = COVER_WIDTH * (1 + openFrac);
     const bookH = COVER_HEIGHT;
     const heightFill = THREE.MathUtils.lerp(0.78, zoomed ? 0.95 : 0.83, openFrac);
@@ -74,35 +75,39 @@ export function CameraRig({
 
     const distForHeight = bookH / (2 * tanHalfFov * heightFill);
     const distForWidth = bookW / (2 * tanHalfFov * aspect * widthFill);
-    const targetZBase = Math.max(distForHeight, distForWidth);
+    const restingZBoost = THREE.MathUtils.lerp(0.32, 0, presentP);
+    const flightBreatheZ = reducedMotion ? 0 : Math.sin(Math.PI * presentP) * 0.18;
+    const targetZBase = Math.max(distForHeight, distForWidth) + restingZBoost;
 
     bookMotionState.cameraBaseZ = targetZBase;
     bookMotionState.visibleHalfWidth = targetZBase * tanHalfFov * aspect;
 
-    // 3. Inertial velocity micro-dolly + page-turn breathing (calmed during active drag)
+    // 3. Inertial velocity micro-dolly + page-turn & fly-in breathing (calmed during active drag)
     const dragCalm = bookMotionState.isDragging ? 0.2 : 1;
     const velDolly =
       motionMuted || bookMotionState.isDragging
         ? 0
         : 0.035 * Math.min(1, bookMotionState.pointerSpeed / 4.0);
     const flipDolly = reducedMotion || !isFlipping || bookMotionState.isDragging ? 0 : 0.065;
-    const targetZ = targetZBase + velDolly + flipDolly;
+    const targetZ = targetZBase + velDolly + flipDolly + flightBreatheZ;
 
     const px = bookMotionState.pointerX * dragCalm;
     const py = bookMotionState.pointerY * dragCalm;
     const vx = bookMotionState.pointerVelX * dragCalm;
     const vy = bookMotionState.pointerVelY * dragCalm;
-    const baseY = THREE.MathUtils.lerp(0.03, 0.01, openFrac);
+    const uprightBaseY = THREE.MathUtils.lerp(0.03, 0.01, openFrac);
+    const baseY = THREE.MathUtils.lerp(0.44, uprightBaseY, presentP);
 
     let panX = 0;
     let panY = 0;
     let lookX = 0;
-    let lookY = baseY + 0.01;
+    let lookY = THREE.MathUtils.lerp(-0.24, uprightBaseY + 0.01, presentP);
 
     if (!motionMuted) {
       if (openFrac < 0.5 && !isOpen) {
-        panX = px * 0.095 + vx * 0.012;
-        panY = py * 0.055 + vy * 0.008;
+        const restScale = 0.55 + 0.45 * presentP;
+        panX = (px * 0.095 + vx * 0.012) * restScale;
+        panY = (py * 0.055 + vy * 0.008) * restScale;
       } else if (zoomed) {
         panX = px * 0.22;
         panY = py * 0.16;
@@ -116,14 +121,15 @@ export function CameraRig({
 
     if (reducedMotion) {
       camera.position.set(0, baseY, targetZBase);
-      lookAtVec.set(0, baseY + 0.01, 0);
+      lookAtVec.set(0, lookY, 0);
       rollZRef.current = 0;
     } else {
-      easing.damp(camera.position, 'x', panX, 0.26, delta);
-      easing.damp(camera.position, 'y', baseY + panY, 0.26, delta);
-      easing.damp(camera.position, 'z', targetZ, 0.26, delta);
+      const camSmooth = presentP > 0.005 && presentP < 0.995 ? 0.16 : 0.26;
+      easing.damp(camera.position, 'x', panX, camSmooth, delta);
+      easing.damp(camera.position, 'y', baseY + panY, camSmooth, delta);
+      easing.damp(camera.position, 'z', targetZ, camSmooth, delta);
       easing.damp(lookAtVec, 'x', lookX, 0.24, delta);
-      easing.damp(lookAtVec, 'y', lookY, 0.24, delta);
+      easing.damp(lookAtVec, 'y', lookY, camSmooth, delta);
 
       const targetRollZ =
         motionMuted || zoomed || bookMotionState.isDragging

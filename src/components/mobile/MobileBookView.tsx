@@ -1,4 +1,4 @@
-import { useEffect, useRef, type TouchEvent } from 'react';
+import { useEffect, useRef, type MouseEvent, type TouchEvent } from 'react';
 import {
   animate,
   AnimatePresence,
@@ -23,9 +23,12 @@ export function MobileBookView({
   isWebGLFallback,
   reducedMotion,
 }: MobileBookViewProps) {
+  const bookPresented = useBookStore((s) => s.bookPresented);
   const spreadIndex = useBookStore((s) => s.currentPage);
   const flipDirection = useBookStore((s) => s.flipDirection);
   const lang = useBookStore((s) => s.lang);
+  const presentBook = useBookStore((s) => s.presentBook);
+  const restBook = useBookStore((s) => s.restBook);
   const openBook = useBookStore((s) => s.openBook);
   const goToPage = useBookStore((s) => s.goToPage);
   const nextPage = useBookStore((s) => s.nextPage);
@@ -40,6 +43,7 @@ export function MobileBookView({
   const lastTouchTime = useRef(0);
   const velocityX = useRef(0);
   const gestureAxis = useRef<GestureAxis>('undecided');
+  const lastSwipeEndedAt = useRef(0);
   const coverRef = useRef<HTMLElement | null>(null);
 
   const dragX = useMotionValue(0);
@@ -136,6 +140,9 @@ export function MobileBookView({
 
     const endX = e.changedTouches[0]?.clientX ?? lastTouchX.current;
     const dx = endX - startX;
+    if (Math.abs(dx) > 10) {
+      lastSwipeEndedAt.current = performance.now();
+    }
 
     const commitByDist = Math.abs(dx) > 52;
     const commitByFlick =
@@ -170,9 +177,18 @@ export function MobileBookView({
     }
   };
 
+  const handleMainClick = (e: MouseEvent<HTMLElement>) => {
+    if (spreadIndex !== 0 || !bookPresented) return;
+    if (performance.now() - lastSwipeEndedAt.current < 250) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('article, button, a')) return;
+    restBook();
+  };
+
   return (
     <main
       className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-20 sm:px-6"
+      onClick={handleMainClick}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -209,19 +225,34 @@ export function MobileBookView({
               <motion.article
                 ref={coverRef}
                 key="mobile-cover"
+                onClick={!bookPresented ? presentBook : undefined}
                 initial={
                   reducedMotion
                     ? { opacity: 1 }
-                    : { opacity: 0, rotateY: flipDirection === 'next' ? 16 : -16, scale: 0.97 }
+                    : bookPresented
+                      ? { opacity: 0, rotateY: flipDirection === 'next' ? 16 : -16, scale: 0.97 }
+                      : { opacity: 1, rotateX: 44, rotateY: 8, rotateZ: -7, scale: 0.84, y: 24 }
                 }
-                animate={{ opacity: 1, rotateY: 0, scale: 1 }}
+                animate={
+                  reducedMotion
+                    ? { opacity: 1 }
+                    : bookPresented
+                      ? { opacity: 1, rotateX: 0, rotateY: 0, rotateZ: 0, scale: 1, y: 0 }
+                      : { opacity: 1, rotateX: 44, rotateY: 8, rotateZ: -7, scale: 0.84, y: 24 }
+                }
                 exit={
                   reducedMotion
                     ? { opacity: 0 }
                     : { opacity: 0, rotateY: -22, scale: 0.97 }
                 }
-                transition={{ duration: reducedMotion ? 0 : 0.34, ease: [0.22, 1, 0.36, 1] }}
-                className="hardcover-cloth relative mx-auto flex aspect-[5/7] w-full flex-col justify-between overflow-hidden rounded-r-xl rounded-l-[4px] border-l-[10px] border-[#111726] p-7 text-center shadow-2xl sm:p-9"
+                transition={
+                  reducedMotion
+                    ? { duration: 0 }
+                    : { type: 'spring', stiffness: 165, damping: 20, mass: 0.9 }
+                }
+                className={`hardcover-cloth relative mx-auto flex aspect-[5/7] w-full flex-col justify-between overflow-hidden rounded-r-xl rounded-l-[4px] border-l-[10px] border-[#111726] p-7 text-center shadow-2xl sm:p-9 ${
+                  !bookPresented ? 'cursor-pointer' : ''
+                }`}
               >
                 {/* Touch-following gold foil specular sheen overlay */}
                 {!reducedMotion && (
@@ -288,10 +319,18 @@ export function MobileBookView({
                   <p className="text-xs text-book-gold/90">{copy.cover.footerLine}</p>
                   <button
                     type="button"
-                    onClick={openBook}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!bookPresented) presentBook();
+                      else openBook();
+                    }}
                     className="inline-flex min-h-[46px] w-full max-w-[220px] items-center justify-center rounded bg-book-accent-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-book-accent-hover active:translate-y-px"
                   >
-                    {copy.cover.cta}
+                    {!bookPresented
+                      ? lang === 'ko'
+                        ? '책 들어올리기'
+                        : 'Pick Up Book'
+                      : copy.cover.cta}
                   </button>
                 </div>
 

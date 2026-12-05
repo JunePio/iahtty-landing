@@ -5,6 +5,8 @@ export type DrawerKind = 'none' | 'index' | 'faq' | 'contact';
 export type CanvasCursorHint = 'default' | 'open' | 'next' | 'prev' | 'inspect' | 'grabbing';
 
 interface BookStoreState {
+  /** false = lying flat-angled on tabletop intro; true = flown up to upright cover / open spreads */
+  bookPresented: boolean;
   currentPage: number;
   delayedPage: number;
   isFlipping: boolean;
@@ -19,6 +21,8 @@ interface BookStoreState {
   cursorHint: CanvasCursorHint;
   selectedPropId: string | null;
 
+  presentBook: () => void;
+  restBook: () => void;
   goToPage: (target: number) => void;
   commitDraggedPage: (target: number) => void;
   nextPage: () => void;
@@ -41,6 +45,7 @@ interface BookStoreState {
 }
 
 export const useBookStore = create<BookStoreState>((set, get) => ({
+  bookPresented: false,
   currentPage: 0,
   delayedPage: 0,
   isFlipping: false,
@@ -55,11 +60,42 @@ export const useBookStore = create<BookStoreState>((set, get) => ({
   cursorHint: 'default',
   selectedPropId: null,
 
+  presentBook: () => {
+    if (get().bookPresented) return;
+    set({
+      bookPresented: true,
+      selectedPropId: null,
+      cursorHint: 'default',
+    });
+  },
+
+  restBook: () => {
+    set({
+      bookPresented: false,
+      currentPage: 0,
+      delayedPage: 0,
+      isFlipping: false,
+      zoomed: false,
+      selectedPropId: null,
+      cursorHint: 'default',
+    });
+  },
+
   goToPage: (target: number) => {
     const clamped = Math.max(0, Math.min(TOTAL_SPREADS, target));
-    const current = get().currentPage;
-    if (clamped === current) return;
+    const { currentPage: current, bookPresented } = get();
+    if (clamped === current) {
+      if (!bookPresented) {
+        set({
+          bookPresented: true,
+          selectedPropId: null,
+          cursorHint: 'default',
+        });
+      }
+      return;
+    }
     set({
+      bookPresented: true,
       currentPage: clamped,
       flipDirection: clamped > current ? 'next' : 'prev',
       isFlipping: true,
@@ -73,6 +109,7 @@ export const useBookStore = create<BookStoreState>((set, get) => ({
     const current = get().currentPage;
     if (clamped === current) return;
     set({
+      bookPresented: true,
       currentPage: clamped,
       delayedPage: clamped,
       flipDirection: clamped > current ? 'next' : 'prev',
@@ -83,7 +120,12 @@ export const useBookStore = create<BookStoreState>((set, get) => ({
   },
 
   nextPage: () => {
-    get().goToPage(get().currentPage + 1);
+    const { bookPresented, currentPage } = get();
+    if (!bookPresented) {
+      get().presentBook();
+      return;
+    }
+    get().goToPage(currentPage + 1);
   },
 
   prevPage: () => {
@@ -95,8 +137,13 @@ export const useBookStore = create<BookStoreState>((set, get) => ({
   },
 
   closeBook: () => {
-    set({ zoomed: false });
-    get().goToPage(0);
+    const { currentPage, bookPresented } = get();
+    if (currentPage > 0) {
+      set({ zoomed: false });
+      get().goToPage(0);
+    } else if (bookPresented) {
+      get().restBook();
+    }
   },
 
   setDelayedPage: (page: number) => {
