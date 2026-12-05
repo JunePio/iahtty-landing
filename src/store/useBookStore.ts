@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { TOTAL_SPREADS, type Lang } from '../data/pages';
 
 export type DrawerKind = 'none' | 'index' | 'faq' | 'contact';
+export type CanvasCursorHint = 'default' | 'open' | 'next' | 'prev' | 'inspect' | 'grabbing';
 
 interface BookStoreState {
   currentPage: number;
@@ -15,8 +16,11 @@ interface BookStoreState {
   fontsReady: boolean;
   sceneReady: boolean;
   zoomed: boolean;
+  cursorHint: CanvasCursorHint;
+  selectedPropId: string | null;
 
   goToPage: (target: number) => void;
+  commitDraggedPage: (target: number) => void;
   nextPage: () => void;
   prevPage: () => void;
   openBook: () => void;
@@ -32,6 +36,8 @@ interface BookStoreState {
   closeDrawer: () => void;
   setFontsReady: (ready: boolean) => void;
   setSceneReady: (ready: boolean) => void;
+  setCursorHint: (hint: CanvasCursorHint) => void;
+  selectProp: (id: string | null) => void;
 }
 
 export const useBookStore = create<BookStoreState>((set, get) => ({
@@ -46,6 +52,8 @@ export const useBookStore = create<BookStoreState>((set, get) => ({
   fontsReady: false,
   sceneReady: false,
   zoomed: false,
+  cursorHint: 'default',
+  selectedPropId: null,
 
   goToPage: (target: number) => {
     const clamped = Math.max(0, Math.min(TOTAL_SPREADS, target));
@@ -55,6 +63,22 @@ export const useBookStore = create<BookStoreState>((set, get) => ({
       currentPage: clamped,
       flipDirection: clamped > current ? 'next' : 'prev',
       isFlipping: true,
+      selectedPropId: null,
+      cursorHint: 'default',
+    });
+  },
+
+  commitDraggedPage: (target: number) => {
+    const clamped = Math.max(0, Math.min(TOTAL_SPREADS, target));
+    const current = get().currentPage;
+    if (clamped === current) return;
+    set({
+      currentPage: clamped,
+      delayedPage: clamped,
+      flipDirection: clamped > current ? 'next' : 'prev',
+      isFlipping: true,
+      selectedPropId: null,
+      cursorHint: 'default',
     });
   },
 
@@ -107,6 +131,8 @@ export const useBookStore = create<BookStoreState>((set, get) => ({
     set({
       activeDrawer: drawer,
       contactPresetCategory: drawer === 'contact' ? presetCategory : '',
+      selectedPropId: null,
+      cursorHint: 'default',
     });
   },
 
@@ -120,5 +146,14 @@ export const useBookStore = create<BookStoreState>((set, get) => ({
 
   setSceneReady: (ready: boolean) => {
     set({ sceneReady: ready });
+  },
+
+  setCursorHint: (hint) => {
+    if (get().cursorHint === hint) return;
+    set({ cursorHint: hint });
+  },
+
+  selectProp: (id) => {
+    set({ selectedPropId: id });
   },
 }));

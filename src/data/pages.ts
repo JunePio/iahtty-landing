@@ -155,13 +155,11 @@ export interface BookCopy {
     runningHead: string;
     title: string;
     contactLabels: {
-      phone: string;
       email: string;
       hours: string;
       address: string;
     };
     contactValues: {
-      phone: string;
       email: string;
       hours: string;
       address: string;
@@ -443,13 +441,11 @@ export const BOOK_DATA: Record<Lang, BookCopy> = {
       runningHead: 'Contact & Colophon',
       title: '프로젝트에 대해\n편하게 이야기해 주세요',
       contactLabels: {
-        phone: '전화 문의',
         email: '이메일',
         hours: '응답 시간',
         address: '사업장 소재지',
       },
       contactValues: {
-        phone: '010-9591-0630',
         email: 'contact@iahtti.com',
         hours: '평일 09:00 - 18:00 (24시간 내 답변)',
         address:
@@ -737,13 +733,11 @@ export const BOOK_DATA: Record<Lang, BookCopy> = {
       runningHead: 'Contact & Colophon',
       title: 'Let us talk about\nyour next project',
       contactLabels: {
-        phone: 'Phone',
         email: 'Email',
         hours: 'Response Hours',
         address: 'Studio Office',
       },
       contactValues: {
-        phone: '+82-10-9591-0630',
         email: 'contact@iahtti.com',
         hours: 'Weekdays 09:00 - 18:00 KST (Reply within 24h)',
         address:

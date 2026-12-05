@@ -4,7 +4,6 @@ import {
   ExternalLink,
   HelpCircle,
   Mail,
-  Phone,
   RotateCcw,
 } from 'lucide-react';
 import { BOOK_DATA } from '../../data/pages';
@@ -167,10 +166,6 @@ export function ContextualActionBar({ reducedMotion }: ContextualActionBarProps)
                   {lang === 'ko' ? '간편 문의 작성하기' : 'Open Inquiry Form'}
                 </span>
               </button>
-              <a href="tel:010-9591-0630" className={secondaryPillClass}>
-                <Phone size={14} strokeWidth={1.5} aria-hidden="true" />
-                <span>{copy.spread7.contactValues.phone}</span>
-              </a>
               <button
                 type="button"
                 onClick={closeBook}

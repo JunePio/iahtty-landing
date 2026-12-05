@@ -21,10 +21,32 @@ const COLOR_STUDIO_CHIP = '#EAE4D8';
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
 let paperGrainCanvas: HTMLCanvasElement | null = null;
+let configuredAnisotropy = 8;
+
+export function setBookTextureAnisotropy(value: number): void {
+  const clamped = Math.max(1, Math.min(16, Math.floor(value)));
+  if (configuredAnisotropy === clamped) return;
+  configuredAnisotropy = clamped;
+  textureCache.forEach((tex) => {
+    tex.anisotropy = clamped;
+    tex.needsUpdate = true;
+  });
+}
+
+export function pruneInactiveLangTextures(activeLang: Lang): void {
+  const inactiveSuffix = activeLang === 'ko' ? '-en' : '-ko';
+  for (const [key, tex] of textureCache.entries()) {
+    if (key.endsWith(inactiveSuffix)) {
+      tex.dispose();
+      textureCache.delete(key);
+    }
+  }
+}
 
 export function clearBookTextureCache(): void {
   textureCache.forEach((tex) => tex.dispose());
   textureCache.clear();
+  paperGrainCanvas = null;
 }
 
 function createOffscreenCanvas(
@@ -41,10 +63,21 @@ function createOffscreenCanvas(
   return [canvas, ctx];
 }
 
+function finalizeRoughnessTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = Math.min(4, configuredAnisotropy);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function finalizeTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 16;
+  tex.anisotropy = configuredAnisotropy;
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
@@ -823,6 +856,124 @@ export function renderCoverTexture(
   return tex;
 }
 
+/**
+ * Half-resolution selective roughness map for hardcover bookcloth vs specular gold foil accents.
+ * Matte navy cloth (~0.886) stays calm while #F2D29B foil (~0.22) catches pointer sheen highlights.
+ */
+export function renderCoverRoughnessMap(
+  kind: 'front' | 'back' | 'spine',
+  lang: Lang
+): THREE.CanvasTexture {
+  const key = `cover-rough-${kind}-${lang}`;
+  const cached = textureCache.get(key);
+  if (cached) return cached;
+
+  const scale = 0.5;
+  const fullW = kind === 'spine' ? 200 : CANVAS_WIDTH;
+  const fullH = CANVAS_HEIGHT;
+  const [canvas, ctx] = createOffscreenCanvas(
+    Math.round(fullW * scale),
+    Math.round(fullH * scale)
+  );
+  ctx.scale(scale, scale);
+
+  // Matte woven bookcloth baseline
+  ctx.fillStyle = '#E2E2E2';
+  ctx.fillRect(0, 0, fullW, fullH);
+
+  ctx.fillStyle = '#D8D8D8';
+  for (let x = 0; x < fullW; x += 6) {
+    ctx.fillRect(x, 0, 1.5, fullH);
+  }
+  ctx.fillStyle = '#EAEAEA';
+  for (let y = 0; y < fullH; y += 6) {
+    ctx.fillRect(0, y, fullW, 1.5);
+  }
+
+  const FOIL_ROUGHNESS = '#383838';
+
+  if (kind === 'spine') {
+    ctx.fillStyle = FOIL_ROUGHNESS;
+    ctx.fillRect(34, 145, fullW - 68, 4);
+    ctx.fillRect(34, fullH - 145, fullW - 68, 4);
+
+    ctx.save();
+    ctx.translate(fullW / 2, fullH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `600 46px ${FONT_DISPLAY}`;
+    ctx.fillText('iAhtti · 2026', 0, 0);
+    ctx.restore();
+
+    const tex = finalizeRoughnessTexture(canvas);
+    textureCache.set(key, tex);
+    return tex;
+  }
+
+  if (kind === 'back') {
+    ctx.strokeStyle = FOIL_ROUGHNESS;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(86, 86, fullW - 172, fullH - 172);
+
+    ctx.fillStyle = FOIL_ROUGHNESS;
+    ctx.textAlign = 'center';
+    ctx.font = `600 34px ${FONT_DISPLAY}`;
+    ctx.fillText('iAhtti Studio Monograph', fullW / 2, fullH - 220);
+
+    const tex = finalizeRoughnessTexture(canvas);
+    textureCache.set(key, tex);
+    return tex;
+  }
+
+  // Front hardcover gold foil elements
+  const copy = BOOK_DATA[lang].cover;
+  const cx = fullW / 2 + 18;
+
+  ctx.strokeStyle = FOIL_ROUGHNESS;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(100, 78, fullW - 160, fullH - 156);
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(118, 96, fullW - 196, fullH - 192);
+
+  ctx.fillStyle = FOIL_ROUGHNESS;
+  ctx.textAlign = 'center';
+  ctx.font = `600 33px ${FONT_SANS}`;
+  ctx.fillText(copy.eyebrow, cx, 282);
+
+  ctx.save();
+  ctx.translate(cx, 456);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 70, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-34, 24);
+  ctx.lineTo(0, -42);
+  ctx.lineTo(34, 24);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.font = `700 132px ${FONT_SERIF}`;
+  ctx.fillText(copy.title, cx, 704);
+  ctx.font = `600 56px ${FONT_DISPLAY}`;
+  ctx.fillText(copy.titleEn, cx, 792);
+
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 140, 870);
+  ctx.lineTo(cx + 140, 870);
+  ctx.stroke();
+
+  ctx.font = `600 28px ${FONT_DISPLAY}`;
+  ctx.fillText(copy.edition, cx, 1378);
+
+  const tex = finalizeRoughnessTexture(canvas);
+  textureCache.set(key, tex);
+  return tex;
+}
+
 export function renderEndpaperTexture(): THREE.CanvasTexture {
   const key = 'endpaper';
   const cached = textureCache.get(key);
@@ -1376,13 +1527,12 @@ export function renderPageTexture(
       const afterTitle = wrapEditorialText(ctx, s.title, left, 258, width, 82, 3);
 
       const rows = [
-        { label: s.contactLabels.phone, value: s.contactValues.phone },
         { label: s.contactLabels.email, value: s.contactValues.email },
         { label: s.contactLabels.hours, value: s.contactValues.hours },
         { label: s.contactLabels.address, value: s.contactValues.address },
       ];
 
-      let y = afterTitle + 36;
+      let y = afterTitle + 44;
       ctx.strokeStyle = COLOR_RULE;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
@@ -1391,7 +1541,7 @@ export function renderPageTexture(
       ctx.stroke();
 
       rows.forEach((row) => {
-        y += 58;
+        y += 72;
         ctx.fillStyle = COLOR_SUBTLE;
         ctx.font = `700 28px ${FONT_SANS}`;
         ctx.fillText(row.label, left, y);
@@ -1400,7 +1550,7 @@ export function renderPageTexture(
         ctx.font = `600 36px ${FONT_SANS}`;
         const afterVal = wrapEditorialText(ctx, row.value, left, y + 52, width, 50, 3);
 
-        y = afterVal + 20;
+        y = afterVal + 32;
         ctx.strokeStyle = COLOR_RULE;
         ctx.lineWidth = 1.8;
         ctx.beginPath();

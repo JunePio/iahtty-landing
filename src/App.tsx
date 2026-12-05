@@ -10,6 +10,7 @@ import { ContactDrawer } from './components/drawers/ContactDrawer';
 import { FaqDrawer } from './components/drawers/FaqDrawer';
 import { BookHud } from './components/hud/BookHud';
 import { IndexDrawer } from './components/hud/IndexDrawer';
+import { PropCaptionCard } from './components/hud/PropCaptionCard';
 import { MobileBookView } from './components/mobile/MobileBookView';
 
 // Lazy-load R3F Canvas chunk so < 1024px devices never mount or parse WebGL/Three.js
@@ -59,6 +60,17 @@ export default function App() {
     setSceneReady(true);
   }, [setSceneReady]);
 
+  const handlePropSound = useCallback(() => {
+    sound.play('prop');
+  }, [sound]);
+
+  const handleFlipSound = useCallback(
+    (kind: 'cover' | 'flip') => {
+      sound.play(kind, false);
+    },
+    [sound]
+  );
+
   const studioBg = STUDIO_BACKGROUNDS[currentPage] ?? STUDIO_BACKGROUNDS[0];
   const showDesktopLoader = isDesktop3D && (!fontsReady || !sceneReady);
 
@@ -97,9 +109,14 @@ export default function App() {
               <BookCanvas
                 reducedMotion={viewport.prefersReducedMotion}
                 onWebGLFailure={handleWebGLFailure}
+                onPropSound={handlePropSound}
+                onFlipSound={handleFlipSound}
               />
             </Suspense>
           )}
+
+          {/* Editorial Mini Caption Card for clicked 3D Studio Props */}
+          <PropCaptionCard reducedMotion={viewport.prefersReducedMotion} />
         </main>
       ) : (
         /* Mobile / Tablet (< 1024px) or WebGL Fallback: crisp 2D swipeable editorial card-book */

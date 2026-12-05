@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useBookStore } from '../store/useBookStore';
 
-export type SoundKind = 'flip' | 'cover';
+export type SoundKind = 'flip' | 'cover' | 'prop';
 
 export function usePageSound() {
   const enabled = useBookStore((s) => s.soundEnabled);
@@ -31,6 +31,24 @@ export function usePageSound() {
       if (!ctx) return;
 
       const now = ctx.currentTime;
+
+      if (kind === 'prop') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(240, now + 0.065);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.07, now + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.072);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.08);
+        return;
+      }
 
       if (kind === 'cover') {
         const osc = ctx.createOscillator();

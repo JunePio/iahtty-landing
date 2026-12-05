@@ -517,19 +517,6 @@ export function SpreadContent({
           <dl className="divide-y divide-book-rule border-y border-book-rule text-xs">
             <div className="py-2.5">
               <dt className="text-[10.5px] font-semibold text-book-muted">
-                {s.contactLabels.phone}
-              </dt>
-              <dd className="mt-0.5 font-semibold text-book-ink">
-                <a
-                  href="tel:010-9591-0630"
-                  className="inline-flex min-h-[44px] items-center underline decoration-book-rule underline-offset-2 hover:text-book-accent-ink"
-                >
-                  {s.contactValues.phone}
-                </a>
-              </dd>
-            </div>
-            <div className="py-2.5">
-              <dt className="text-[10.5px] font-semibold text-book-muted">
                 {s.contactLabels.email}
               </dt>
               <dd className="mt-0.5 font-semibold text-book-ink">

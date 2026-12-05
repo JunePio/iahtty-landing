@@ -1,4 +1,4 @@
-import { Mail, Phone } from 'lucide-react';
+import { Mail } from 'lucide-react';
 import { BOOK_DATA } from '../../data/pages';
 import { useBookStore } from '../../store/useBookStore';
 import { ContactForm } from '../shared/ContactForm';
@@ -31,20 +31,13 @@ export function ContactDrawer({ reducedMotion }: ContactDrawerProps) {
         </div>
       }
     >
-      <div className="mb-5 grid grid-cols-2 gap-2">
-        <a
-          href="tel:010-9591-0630"
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded border border-book-rule bg-white/80 px-3 text-xs font-semibold text-book-ink transition-colors hover:border-book-navy hover:bg-book-navy hover:text-book-paper"
-        >
-          <Phone size={14} strokeWidth={1.5} aria-hidden="true" />
-          <span>{s7.contactValues.phone}</span>
-        </a>
+      <div className="mb-5">
         <a
           href="mailto:contact@iahtti.com"
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded border border-book-rule bg-white/80 px-3 text-xs font-semibold text-book-ink transition-colors hover:border-book-navy hover:bg-book-navy hover:text-book-paper"
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded border border-book-rule bg-white/80 px-3 text-xs font-semibold text-book-ink transition-colors hover:border-book-navy hover:bg-book-navy hover:text-book-paper"
         >
           <Mail size={14} strokeWidth={1.5} aria-hidden="true" />
-          <span>{s7.contactLabels.email}</span>
+          <span>{s7.contactValues.email}</span>
         </a>
       </div>
 

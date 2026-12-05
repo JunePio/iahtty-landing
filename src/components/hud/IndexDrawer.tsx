@@ -26,7 +26,7 @@ export function IndexDrawer({ reducedMotion }: IndexDrawerProps) {
       footer={
         <div className="text-xs text-book-muted">
           <p className="font-semibold text-book-ink">아이아띠 (iAhtti)</p>
-          <p className="mt-1">contact@iahtti.com · 010-9591-0630</p>
+          <p className="mt-1">contact@iahtti.com</p>
         </div>
       }
     >
