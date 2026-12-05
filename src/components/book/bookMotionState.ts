@@ -27,6 +27,14 @@ export interface BookMotionState {
   presentProgress: number;
   /** Timestamp (performance.now()) when book launches from tabletop for ribbon / bokeh impulses */
   lastPresentAt: number;
+  /** Live angle (rad) of the 12-object elliptical tabletop orbit ring */
+  orbitAngle: number;
+  /** Inertial angular velocity (rad/s) imparted by horizontal background drag */
+  orbitAngularVel: number;
+  /** Smoothed auto-orbit speed factor in [0, 1] (slows on hover, pauses on inspect) */
+  orbitSpeedFactor: number;
+  /** True while user drags horizontally to spin the 12-object orbit ring */
+  isOrbitDragging: boolean;
   /** Non-null while pointer hovers an interactive 3D studio prop so canvas drag never hijacks prop clicks */
   hoveredPropId: string | null;
   /** Timestamp (performance.now()) & direction (+1 next / -1 prev) of last flip step for air-gust / ribbon impulses */
@@ -54,6 +62,10 @@ export const bookMotionState: BookMotionState = {
   coverProgress: 0,
   presentProgress: 0,
   lastPresentAt: 0,
+  orbitAngle: 0.35,
+  orbitAngularVel: 0,
+  orbitSpeedFactor: 1,
+  isOrbitDragging: false,
   hoveredPropId: null,
   lastFlipAt: 0,
   lastFlipDir: 1,
@@ -77,6 +89,10 @@ export function resetBookMotionState(): void {
   bookMotionState.coverProgress = 0;
   bookMotionState.presentProgress = 0;
   bookMotionState.lastPresentAt = 0;
+  bookMotionState.orbitAngle = 0.35;
+  bookMotionState.orbitAngularVel = 0;
+  bookMotionState.orbitSpeedFactor = 1;
+  bookMotionState.isOrbitDragging = false;
   bookMotionState.hoveredPropId = null;
   bookMotionState.lastFlipAt = 0;
   bookMotionState.lastFlipDir = 1;

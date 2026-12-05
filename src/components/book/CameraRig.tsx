@@ -75,7 +75,7 @@ export function CameraRig({
 
     const distForHeight = bookH / (2 * tanHalfFov * heightFill);
     const distForWidth = bookW / (2 * tanHalfFov * aspect * widthFill);
-    const restingZBoost = THREE.MathUtils.lerp(0.32, 0, presentP);
+    const restingZBoost = THREE.MathUtils.lerp(0.36, 0, presentP);
     const flightBreatheZ = reducedMotion ? 0 : Math.sin(Math.PI * presentP) * 0.18;
     const targetZBase = Math.max(distForHeight, distForWidth) + restingZBoost;
 
@@ -96,12 +96,12 @@ export function CameraRig({
     const vx = bookMotionState.pointerVelX * dragCalm;
     const vy = bookMotionState.pointerVelY * dragCalm;
     const uprightBaseY = THREE.MathUtils.lerp(0.03, 0.01, openFrac);
-    const baseY = THREE.MathUtils.lerp(0.44, uprightBaseY, presentP);
+    const baseY = THREE.MathUtils.lerp(0.5, uprightBaseY, presentP);
 
     let panX = 0;
     let panY = 0;
     let lookX = 0;
-    let lookY = THREE.MathUtils.lerp(-0.24, uprightBaseY + 0.01, presentP);
+    let lookY = THREE.MathUtils.lerp(-0.15, uprightBaseY + 0.01, presentP);
 
     if (!motionMuted) {
       if (openFrac < 0.5 && !isOpen) {

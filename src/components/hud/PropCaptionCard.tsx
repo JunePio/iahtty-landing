@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { Sparkles, X } from 'lucide-react';
+import { ArrowRight, Sparkles, X } from 'lucide-react';
 import { BOOK_DATA } from '../../data/pages';
 import { getPropById } from '../../data/studioProps';
 import { useBookStore } from '../../store/useBookStore';
@@ -10,19 +10,36 @@ interface PropCaptionCardProps {
 
 /**
  * Lightweight editorial caption card shown when the user clicks a 3D studio tabletop prop.
- * Positioned at z-20 above the WebGL stage and cleanly beneath HUD controls (z-30) and drawers (z-50).
+ * Includes a direct chapter-jump CTA when inspecting orbiting or off-page objects.
  */
 export function PropCaptionCard({ reducedMotion }: PropCaptionCardProps) {
+  const bookPresented = useBookStore((s) => s.bookPresented);
+  const currentPage = useBookStore((s) => s.currentPage);
   const selectedPropId = useBookStore((s) => s.selectedPropId);
   const activeDrawer = useBookStore((s) => s.activeDrawer);
   const lang = useBookStore((s) => s.lang);
   const selectProp = useBookStore((s) => s.selectProp);
+  const presentBook = useBookStore((s) => s.presentBook);
+  const goToPage = useBookStore((s) => s.goToPage);
 
   const prop = activeDrawer === 'none' ? getPropById(selectedPropId) : null;
   const copy = BOOK_DATA[lang];
+  const tocItem = prop
+    ? copy.toc.find((item) => item.spreadIndex === prop.spreadIndex)
+    : undefined;
+  const showJumpCta = Boolean(prop && (!bookPresented || currentPage !== prop.spreadIndex));
+
+  const handleJump = () => {
+    if (!prop) return;
+    if (prop.spreadIndex === 0) {
+      presentBook();
+    } else {
+      goToPage(prop.spreadIndex);
+    }
+  };
 
   return (
-    <div className="pointer-events-none fixed bottom-20 left-1/2 z-20 w-[min(92vw,380px)] -translate-x-1/2">
+    <div className="pointer-events-none fixed bottom-20 left-1/2 z-20 w-[min(92vw,390px)] -translate-x-1/2">
       <AnimatePresence mode="wait">
         {prop && (
           <motion.aside
@@ -57,6 +74,24 @@ export function PropCaptionCard({ reducedMotion }: PropCaptionCardProps) {
             <p className="mt-1.5 text-xs leading-relaxed text-book-muted">
               {prop.note[lang]}
             </p>
+            {showJumpCta && (
+              <button
+                type="button"
+                onClick={handleJump}
+                className="mt-3 inline-flex min-h-[38px] w-full items-center justify-between gap-2 rounded bg-book-navy px-3.5 py-2 text-xs font-semibold text-book-paper transition-colors hover:bg-book-accent-ink"
+              >
+                <span className="truncate">
+                  {prop.spreadIndex === 0
+                    ? lang === 'ko'
+                      ? '표지 들어올리기'
+                      : 'Pick Up Book'
+                    : lang === 'ko'
+                      ? `${tocItem ? `${tocItem.label} · ${tocItem.title}` : `Ch.0${prop.spreadIndex}`} 펼치기`
+                      : `Open ${tocItem ? `${tocItem.label} · ${tocItem.title}` : `Ch.0${prop.spreadIndex}`}`}
+                </span>
+                <ArrowRight size={14} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+              </button>
+            )}
           </motion.aside>
         )}
       </AnimatePresence>

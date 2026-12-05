@@ -72,6 +72,8 @@ export function BookScene({
   const isOpen = delayedPage > 0;
   const canDismissPresentedCover =
     bookPresented && currentPage === 0 && delayedPage === 0 && !drawerOpen;
+  const canDismissRestingProp = !bookPresented && selectedPropId !== null && !drawerOpen;
+  const showBackgroundCatcher = canDismissPresentedCover || canDismissRestingProp;
 
   useEffect(() => {
     if (!readySignaledRef.current) {
@@ -143,34 +145,43 @@ export function BookScene({
         onPrevPage={onPrevPage}
       />
 
-      {/* Transparent background catcher: clicking outside the upright front cover returns the book to resting tabletop pose */}
-      {canDismissPresentedCover && (
+      {/* Transparent background catcher: dismisses upright cover back to tabletop OR closes selected orbiting prop card */}
+      {showBackgroundCatcher && (
         <mesh
-          position={[0, 0, -1.8]}
+          position={[0, 0, -2.5]}
           onClick={(e) => {
             if (
               e.button !== 0 ||
               e.delta > DRAG_DEADZONE_PX ||
               bookMotionState.isDragging ||
-              bookMotionState.presentProgress < 0.85 ||
+              bookMotionState.isOrbitDragging ||
               performance.now() - bookMotionState.lastDragEndAt < 120
             ) {
               return;
             }
-            e.stopPropagation();
-            onRestBook();
+            if (canDismissPresentedCover) {
+              if (bookMotionState.presentProgress < 0.85) return;
+              e.stopPropagation();
+              onRestBook();
+            } else if (canDismissRestingProp) {
+              e.stopPropagation();
+              selectProp(null);
+            }
           }}
         >
-          <planeGeometry args={[28, 18]} />
+          <planeGeometry args={[32, 20]} />
           <meshBasicMaterial transparent opacity={0} colorWrite={false} depthWrite={false} />
         </mesh>
       )}
 
       <StudioPropsLayer
+        bookPresented={bookPresented}
         spreadIndex={delayedPage}
+        selectedPropId={selectedPropId}
         zoomed={zoomed}
         drawerOpen={drawerOpen}
         reducedMotion={reducedMotion}
+        perfTier={perfConfig.tier}
         onSelectProp={handleSelectProp}
       />
     </>

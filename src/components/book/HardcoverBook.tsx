@@ -138,12 +138,12 @@ interface HardcoverBookProps {
   onPrevPage: () => void;
 }
 
-const REST_POS_Y = -0.56;
-const REST_POS_Z = -0.82;
+const REST_POS_Y = -0.34;
+const REST_POS_Z = -0.88;
 const REST_ROT_X = -1.14;
 const REST_ROT_Y = 0.16;
 const REST_ROT_Z = -0.26;
-const REST_SCALE = 0.78;
+const REST_SCALE = 0.75;
 const FLY_IN_DURATION = 0.92;
 const LAY_DOWN_DURATION = 0.72;
 
@@ -482,7 +482,12 @@ export function HardcoverBook({
   const backCoverZ = -SHEET_Z_GAP - COVER_THICKNESS * 0.5 - 0.002;
 
   const handleLyingBookClick = (e: ThreeEvent<MouseEvent>) => {
-    if (!canHoverResting || e.delta > DRAG_DEADZONE_PX) {
+    if (
+      !canHoverResting ||
+      e.delta > DRAG_DEADZONE_PX ||
+      bookMotionState.isOrbitDragging ||
+      performance.now() - bookMotionState.lastDragEndAt < 120
+    ) {
       return;
     }
     e.stopPropagation();

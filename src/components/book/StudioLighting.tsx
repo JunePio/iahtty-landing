@@ -170,9 +170,9 @@ export function StudioLighting({
         castShadow={false}
       />
 
-      {/* Soft studio backdrop warm pool (positioned well behind lying tabletop book at z = -1.68) */}
+      {/* Soft studio backdrop warm pool (positioned cleanly behind lying book & 12-object orbit ring) */}
       {lightPoolTex && (
-        <mesh position={[0, -0.05, -2.2]} scale={[8.6, 6.0, 1]}>
+        <mesh position={[0, -0.05, -2.8]} scale={[10.0, 7.0, 1]}>
           <planeGeometry args={[1, 1]} />
           <meshBasicMaterial
             map={lightPoolTex}

@@ -64,6 +64,16 @@ interface DragSession {
   captured: boolean;
 }
 
+interface OrbitDragSession {
+  pointerId: number;
+  startX: number;
+  lastX: number;
+  lastTime: number;
+  captured: boolean;
+}
+
+const ORBIT_DRAG_RAD_PER_PX = 0.0065;
+
 /**
  * Odd-symmetric, strictly monotonic mapping from linear screen drag ratio u in [0, 1]
  * to normalized page turn progress p in [0, 1]. Preserves exact 0 -> 0, 0.5 -> 0.5 (spine), 1 -> 1
@@ -133,6 +143,7 @@ export default function BookCanvas({
   onFlipSound,
 }: BookCanvasProps) {
   const dragSessionRef = useRef<DragSession | null>(null);
+  const orbitDragRef = useRef<OrbitDragSession | null>(null);
   const canvasElRef = useRef<HTMLCanvasElement | null>(null);
 
   const bookPresented = useBookStore((s) => s.bookPresented);
@@ -249,12 +260,45 @@ export default function BookCanvas({
     [commitDraggedPage, onFlipSound, setCursorHint]
   );
 
-  // Cancel any in-progress drag cleanly if a drawer opens mid-gesture
+  const finishOrbitDrag = useCallback(
+    (cancelled: boolean, containerEl?: HTMLDivElement | null) => {
+      const orbit = orbitDragRef.current;
+      if (!orbit) return;
+
+      orbitDragRef.current = null;
+
+      if (containerEl && orbit.captured) {
+        try {
+          if (containerEl.hasPointerCapture(orbit.pointerId)) {
+            containerEl.releasePointerCapture(orbit.pointerId);
+          }
+        } catch {
+          // Ignore if capture was already released by the browser
+        }
+      }
+
+      const wasOrbitDragging = bookMotionState.isOrbitDragging;
+      bookMotionState.isOrbitDragging = false;
+      if (cancelled) {
+        bookMotionState.orbitAngularVel = 0;
+      }
+      if (wasOrbitDragging) {
+        bookMotionState.lastDragEndAt = performance.now();
+        setCursorHint('default');
+      }
+    },
+    [setCursorHint]
+  );
+
+  // Cancel any in-progress page or orbit drag cleanly if a drawer opens or book lifts mid-gesture
   useEffect(() => {
     if (drawerOpen && dragSessionRef.current) {
       finishDrag(false, null);
     }
-  }, [drawerOpen, finishDrag]);
+    if ((drawerOpen || bookPresented) && orbitDragRef.current) {
+      finishOrbitDrag(true);
+    }
+  }, [drawerOpen, bookPresented, finishDrag, finishOrbitDrag]);
 
   const currentTocTitle = BOOK_DATA[lang].toc[currentPage]?.title ?? '';
   const regionLabel =
@@ -279,17 +323,31 @@ export default function BookCanvas({
         onPointerDown={(e) => {
           if (
             drawerOpen ||
-            bookMotionState.hoveredPropId !== null ||
             e.button !== 0 ||
-            dragSessionRef.current !== null
+            dragSessionRef.current !== null ||
+            orbitDragRef.current !== null
           ) {
             return;
           }
 
-          // Require upright presentation & settled single-page state before starting a page drag
           const state = useBookStore.getState();
+
+          // While book rests on the tabletop, horizontal drag spins the 12-object orbital ring
+          if (!state.bookPresented) {
+            if (reducedMotion || bookMotionState.presentProgress > 0.15) return;
+            orbitDragRef.current = {
+              pointerId: e.pointerId,
+              startX: e.clientX,
+              lastX: e.clientX,
+              lastTime: performance.now(),
+              captured: false,
+            };
+            return;
+          }
+
+          // Upright book page-turn drag requires not hovering a 3D prop & settled single-page state
           if (
-            !state.bookPresented ||
+            bookMotionState.hoveredPropId !== null ||
             bookMotionState.presentProgress < 0.85 ||
             state.currentPage !== state.delayedPage
           ) {
@@ -319,6 +377,46 @@ export default function BookCanvas({
           };
         }}
         onPointerMove={(e) => {
+          const orbit = orbitDragRef.current;
+          if (orbit && orbit.pointerId === e.pointerId) {
+            if (drawerOpen || reducedMotion || useBookStore.getState().bookPresented) {
+              finishOrbitDrag(true, e.currentTarget);
+              return;
+            }
+            if (!bookMotionState.isOrbitDragging) {
+              if (Math.abs(e.clientX - orbit.startX) <= DRAG_DEADZONE_PX) return;
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                orbit.captured = true;
+              } catch {
+                orbit.captured = false;
+              }
+              bookMotionState.isOrbitDragging = true;
+              bookMotionState.orbitAngularVel = 0;
+              orbit.lastX = e.clientX;
+              orbit.lastTime = performance.now();
+              setCursorHint('grabbing');
+              return;
+            }
+
+            const now = performance.now();
+            const dtSec = Math.max(0.008, (now - orbit.lastTime) / 1000);
+            const stepDx = e.clientX - orbit.lastX;
+            // Negative deltaAngle moves foreground orbit objects (sin(phi) > 0) right when dragging right
+            const deltaAngle = -stepDx * ORBIT_DRAG_RAD_PER_PX;
+            bookMotionState.orbitAngle += deltaAngle;
+
+            const instVel = THREE.MathUtils.clamp(deltaAngle / dtSec, -4.5, 4.5);
+            bookMotionState.orbitAngularVel = THREE.MathUtils.lerp(
+              bookMotionState.orbitAngularVel,
+              instVel,
+              0.45
+            );
+            orbit.lastX = e.clientX;
+            orbit.lastTime = now;
+            return;
+          }
+
           const session = dragSessionRef.current;
           if (drawerOpen || !session || session.pointerId !== e.pointerId) return;
 
@@ -388,6 +486,11 @@ export default function BookCanvas({
           bookMotionState.dragProgress = reducedMotion ? 0 : progress;
         }}
         onPointerUp={(e) => {
+          const orbit = orbitDragRef.current;
+          if (orbit && orbit.pointerId === e.pointerId) {
+            finishOrbitDrag(drawerOpen, e.currentTarget);
+            return;
+          }
           const session = dragSessionRef.current;
           if (!session || session.pointerId !== e.pointerId) return;
           if (drawerOpen) {
@@ -397,11 +500,21 @@ export default function BookCanvas({
           finishDrag(true, e.clientX, e.currentTarget);
         }}
         onPointerCancel={(e) => {
+          const orbit = orbitDragRef.current;
+          if (orbit && orbit.pointerId === e.pointerId) {
+            finishOrbitDrag(true, e.currentTarget);
+            return;
+          }
           const session = dragSessionRef.current;
           if (!session || session.pointerId !== e.pointerId) return;
           finishDrag(false, null, e.currentTarget);
         }}
         onLostPointerCapture={(e) => {
+          const orbit = orbitDragRef.current;
+          if (orbit && orbit.pointerId === e.pointerId) {
+            finishOrbitDrag(true, e.currentTarget);
+            return;
+          }
           const session = dragSessionRef.current;
           if (!session || session.pointerId !== e.pointerId) return;
           finishDrag(false, null, e.currentTarget);
@@ -411,7 +524,7 @@ export default function BookCanvas({
           shadows
           frameloop={documentVisible ? 'always' : 'never'}
           dpr={perfConfig.dpr}
-          camera={{ position: [0, 0.44, 4.5], fov: 36, near: 0.1, far: 30 }}
+          camera={{ position: [0, 0.5, 4.55], fov: 36, near: 0.1, far: 30 }}
           gl={{
             antialias: true,
             toneMapping: THREE.ACESFilmicToneMapping,
