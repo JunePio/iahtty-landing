@@ -176,6 +176,7 @@ export function HardcoverBook({
   const isMultiFlip = Math.abs(currentPage - delayedPage) > 1;
   const canHoverResting = !bookPresented && !bookOpened && !drawerOpen;
   const canHoverCover = bookPresented && !bookOpened && !drawerOpen;
+  const shouldBlockBookBodyClicks = bookPresented && !drawerOpen;
 
   useEffect(() => {
     bookMotionState.presentProgress = presentRawRef.current;
@@ -568,7 +569,7 @@ export function HardcoverBook({
             material={spineMaterial}
             castShadow
             receiveShadow
-            onClick={canHoverCover ? handleBookEdgeClick : undefined}
+            onClick={shouldBlockBookBodyClicks ? handleBookEdgeClick : undefined}
           >
             <boxGeometry
               args={[
@@ -585,13 +586,16 @@ export function HardcoverBook({
             material={backCoverMaterials}
             castShadow
             receiveShadow
-            onClick={canHoverCover ? handleBookEdgeClick : undefined}
+            onClick={shouldBlockBookBodyClicks ? handleBookEdgeClick : undefined}
           >
             <boxGeometry args={[COVER_WIDTH, COVER_HEIGHT, COVER_THICKNESS]} />
           </mesh>
 
           {/* Articulated 3-segment Terracotta Bookmark Ribbon */}
-          <BookmarkRibbon reducedMotion={reducedMotion} />
+          <BookmarkRibbon
+            reducedMotion={reducedMotion}
+            blockClicks={shouldBlockBookBodyClicks}
+          />
 
           {/* 8 Subdivided 30-segment SkinnedMesh Sheets */}
           {sheetTextures.map((texPair, sheetIdx) => {
@@ -632,7 +636,13 @@ export function HardcoverBook({
               material={frontCoverMaterials}
               castShadow
               receiveShadow
-              onClick={canHoverCover ? handleCoverClick : undefined}
+              onClick={
+                canHoverCover
+                  ? handleCoverClick
+                  : shouldBlockBookBodyClicks
+                    ? handleBookEdgeClick
+                    : undefined
+              }
               onPointerOver={
                 canHoverCover
                   ? (e) => {

@@ -26,10 +26,12 @@ export function MobileBookView({
   const bookPresented = useBookStore((s) => s.bookPresented);
   const spreadIndex = useBookStore((s) => s.currentPage);
   const flipDirection = useBookStore((s) => s.flipDirection);
+  const activeDrawer = useBookStore((s) => s.activeDrawer);
   const lang = useBookStore((s) => s.lang);
   const presentBook = useBookStore((s) => s.presentBook);
   const restBook = useBookStore((s) => s.restBook);
   const openBook = useBookStore((s) => s.openBook);
+  const closeBook = useBookStore((s) => s.closeBook);
   const goToPage = useBookStore((s) => s.goToPage);
   const nextPage = useBookStore((s) => s.nextPage);
   const prevPage = useBookStore((s) => s.prevPage);
@@ -178,11 +180,18 @@ export function MobileBookView({
   };
 
   const handleMainClick = (e: MouseEvent<HTMLElement>) => {
-    if (spreadIndex !== 0 || !bookPresented) return;
+    if (activeDrawer !== 'none') return;
     if (performance.now() - lastSwipeEndedAt.current < 250) return;
+    if (window.getSelection()?.toString()) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('article, button, a')) return;
-    restBook();
+    if (target?.closest('[data-book-surface], article, button, a, input, textarea, select, label')) {
+      return;
+    }
+    if (spreadIndex > 0) {
+      closeBook();
+    } else if (bookPresented) {
+      restBook();
+    }
   };
 
   return (
@@ -225,6 +234,7 @@ export function MobileBookView({
               <motion.article
                 ref={coverRef}
                 key="mobile-cover"
+                data-book-surface="true"
                 onClick={!bookPresented ? presentBook : undefined}
                 initial={
                   reducedMotion
@@ -343,6 +353,7 @@ export function MobileBookView({
             ) : (
               <motion.div
                 key={`mobile-spread-${spreadIndex}`}
+                data-book-surface="true"
                 initial={
                   reducedMotion
                     ? { opacity: 1 }

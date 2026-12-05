@@ -11,9 +11,10 @@ const RIBBON_D = 0.0035;
 
 interface BookmarkRibbonProps {
   reducedMotion: boolean;
+  blockClicks?: boolean;
 }
 
-export function BookmarkRibbon({ reducedMotion }: BookmarkRibbonProps) {
+export function BookmarkRibbon({ reducedMotion, blockClicks = false }: BookmarkRibbonProps) {
   const seg0Ref = useRef<THREE.Group>(null);
   const seg1Ref = useRef<THREE.Group>(null);
   const seg2Ref = useRef<THREE.Group>(null);
@@ -96,7 +97,10 @@ export function BookmarkRibbon({ reducedMotion }: BookmarkRibbonProps) {
   });
 
   return (
-    <group position={[PAGE_WIDTH * 0.34, -PAGE_HEIGHT / 2 + 0.015, -PAGE_DEPTH * 0.4]}>
+    <group
+      position={[PAGE_WIDTH * 0.34, -PAGE_HEIGHT / 2 + 0.015, -PAGE_DEPTH * 0.4]}
+      onClick={blockClicks ? (e) => e.stopPropagation() : undefined}
+    >
       <group ref={seg0Ref}>
         <mesh
           position={[0, -RIBBON_SEG_H / 2, 0]}

@@ -150,10 +150,12 @@ export function BookHud({
       {/* Bottom Unified Single-Row Dock (Desktop 3D) / Full Pagination Bar (Mobile) */}
       <nav
         aria-label={lang === 'ko' ? '책 페이지 이동' : 'Book page navigation'}
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-center gap-2.5 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1rem,env(safe-area-inset-right))]"
       >
         {isDesktop3D ? (
-          <>
+          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2.5">
+            <div aria-hidden="true" />
+
             <div className="pointer-events-auto flex items-center gap-0.5 rounded border border-book-ink/15 bg-book-paper/95 px-1 py-0.5 shadow-sm">
               <button
                 type="button"
@@ -161,14 +163,14 @@ export function BookHud({
                 disabled={!canPrev}
                 aria-label={copy.hud.prevPage}
                 title={copy.hud.prevPage}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-book-ink transition-colors hover:bg-book-ink/5 disabled:opacity-35"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded text-book-ink transition-colors hover:bg-book-ink/5 disabled:opacity-35"
               >
                 <ChevronLeft size={17} strokeWidth={1.6} aria-hidden="true" />
               </button>
 
               <span
                 aria-live="polite"
-                className="min-w-[66px] text-center font-display text-xs font-semibold tracking-wider text-book-ink"
+                className="w-[72px] shrink-0 whitespace-nowrap text-center font-display text-xs font-semibold tracking-wider tabular-nums text-book-ink"
               >
                 {indicator}
               </span>
@@ -191,42 +193,46 @@ export function BookHud({
                       : 'Pick up book'
                     : copy.hud.nextPage
                 }
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-book-ink transition-colors hover:bg-book-ink/5 disabled:opacity-35"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded text-book-ink transition-colors hover:bg-book-ink/5 disabled:opacity-35"
               >
                 <ChevronRight size={17} strokeWidth={1.6} aria-hidden="true" />
               </button>
             </div>
 
-            <ContextualActionBar reducedMotion={reducedMotion} />
-          </>
+            <div className="flex min-h-[50px] min-w-0 items-center justify-start">
+              <ContextualActionBar reducedMotion={reducedMotion} />
+            </div>
+          </div>
         ) : (
-          <div className="pointer-events-auto flex items-center gap-1.5 rounded border border-book-ink/15 bg-book-paper/95 px-2 py-1 shadow-sm">
-            <button
-              type="button"
-              onClick={prevPage}
-              disabled={!canPrev}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded px-3 text-xs font-semibold text-book-ink transition-colors hover:bg-book-ink/5 disabled:opacity-40 sm:px-3.5"
-            >
-              <ChevronLeft size={15} strokeWidth={1.5} aria-hidden="true" />
-              <span>{copy.hud.prevPage}</span>
-            </button>
+          <div className="flex justify-center">
+            <div className="pointer-events-auto flex items-center gap-1 rounded border border-book-ink/15 bg-book-paper/95 px-1.5 py-1 shadow-sm sm:gap-1.5 sm:px-2">
+              <button
+                type="button"
+                onClick={prevPage}
+                disabled={!canPrev}
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded px-2.5 text-xs font-semibold text-book-ink transition-colors hover:bg-book-ink/5 disabled:opacity-40 sm:gap-1.5 sm:px-3.5"
+              >
+                <ChevronLeft size={15} strokeWidth={1.5} aria-hidden="true" />
+                <span>{copy.hud.prevPage}</span>
+              </button>
 
-            <span
-              aria-live="polite"
-              className="min-w-[74px] text-center font-display text-xs font-semibold tracking-wider text-book-ink"
-            >
-              {indicator}
-            </span>
+              <span
+                aria-live="polite"
+                className="w-[68px] shrink-0 whitespace-nowrap text-center font-display text-xs font-semibold tracking-wider tabular-nums text-book-ink sm:w-[76px]"
+              >
+                {indicator}
+              </span>
 
-            <button
-              type="button"
-              onClick={nextPage}
-              disabled={!canNext}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded px-3 text-xs font-semibold text-book-ink transition-colors hover:bg-book-ink/5 disabled:opacity-40 sm:px-3.5"
-            >
-              <span>{copy.hud.nextPage}</span>
-              <ChevronRight size={15} strokeWidth={1.5} aria-hidden="true" />
-            </button>
+              <button
+                type="button"
+                onClick={nextPage}
+                disabled={!canNext}
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded px-2.5 text-xs font-semibold text-book-ink transition-colors hover:bg-book-ink/5 disabled:opacity-40 sm:gap-1.5 sm:px-3.5"
+              >
+                <span>{copy.hud.nextPage}</span>
+                <ChevronRight size={15} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         )}
       </nav>

@@ -158,6 +158,7 @@ export default function BookCanvas({
   const presentBook = useBookStore((s) => s.presentBook);
   const restBook = useBookStore((s) => s.restBook);
   const openBook = useBookStore((s) => s.openBook);
+  const closeBook = useBookStore((s) => s.closeBook);
   const nextPage = useBookStore((s) => s.nextPage);
   const prevPage = useBookStore((s) => s.prevPage);
   const commitDraggedPage = useBookStore((s) => s.commitDraggedPage);
@@ -559,6 +560,7 @@ export default function BookCanvas({
             onPresentBook={presentBook}
             onRestBook={restBook}
             onOpenBook={openBook}
+            onCloseBook={closeBook}
             onNextPage={nextPage}
             onPrevPage={prevPage}
             onPropSound={onPropSound}

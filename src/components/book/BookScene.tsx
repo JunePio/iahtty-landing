@@ -30,6 +30,7 @@ interface BookSceneProps {
   onPresentBook: () => void;
   onRestBook: () => void;
   onOpenBook: () => void;
+  onCloseBook: () => void;
   onNextPage: () => void;
   onPrevPage: () => void;
   onPropSound: () => void;
@@ -52,6 +53,7 @@ export function BookScene({
   onPresentBook,
   onRestBook,
   onOpenBook,
+  onCloseBook,
   onNextPage,
   onPrevPage,
   onPropSound,
@@ -70,10 +72,12 @@ export function BookScene({
   const targetBgColor = useMemo(() => new THREE.Color(STUDIO_BACKGROUNDS[0]), []);
 
   const isOpen = delayedPage > 0;
+  const canReturnToCover = bookPresented && currentPage > 0 && !drawerOpen;
   const canDismissPresentedCover =
     bookPresented && currentPage === 0 && delayedPage === 0 && !drawerOpen;
-  const canDismissRestingProp = !bookPresented && selectedPropId !== null && !drawerOpen;
-  const showBackgroundCatcher = canDismissPresentedCover || canDismissRestingProp;
+  const canDismissPropCard = selectedPropId !== null && !drawerOpen;
+  const showBackgroundCatcher =
+    canReturnToCover || canDismissPresentedCover || canDismissPropCard;
 
   useEffect(() => {
     if (!readySignaledRef.current) {
@@ -145,7 +149,7 @@ export function BookScene({
         onPrevPage={onPrevPage}
       />
 
-      {/* Transparent background catcher: dismisses upright cover back to tabletop OR closes selected orbiting prop card */}
+      {/* Transparent background catcher: closes prop card, returns open spreads to cover, or rests upright cover */}
       {showBackgroundCatcher && (
         <mesh
           position={[0, 0, -2.5]}
@@ -159,13 +163,17 @@ export function BookScene({
             ) {
               return;
             }
-            if (canDismissPresentedCover) {
+            if (canDismissPropCard) {
+              e.stopPropagation();
+              selectProp(null);
+            } else if (canReturnToCover) {
+              if (bookMotionState.presentProgress < 0.85) return;
+              e.stopPropagation();
+              onCloseBook();
+            } else if (canDismissPresentedCover) {
               if (bookMotionState.presentProgress < 0.85) return;
               e.stopPropagation();
               onRestBook();
-            } else if (canDismissRestingProp) {
-              e.stopPropagation();
-              selectProp(null);
             }
           }}
         >

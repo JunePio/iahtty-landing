@@ -50,7 +50,7 @@ export function ContextualActionBar({ reducedMotion }: ContextualActionBarProps)
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: reducedMotion ? 0 : 6 }}
           transition={{ duration: reducedMotion ? 0 : 0.2, ease: 'easeOut' }}
-          className="flex flex-wrap items-center justify-center gap-2"
+          className="flex flex-wrap items-center justify-start gap-2"
         >
           {currentPage === 0 && !bookPresented && (
             <button type="button" onClick={presentBook} className={primaryPillClass}>
